@@ -48,6 +48,8 @@ pub struct Prefs {
     pub app_update_last: u64,
     /// Windows 通知を出し済みのバージョン (同じ版で毎日通知しない)。
     pub app_update_notified: String,
+    /// G HUB の代わりに電池残量を他社プラグインへ答える (ws://localhost:9010。既定 ON)。
+    pub ghub_bridge: bool,
 }
 
 /// 設定プロファイル — 録画した `Change` を順に再生して適用する。
@@ -155,6 +157,7 @@ impl Default for Prefs {
             app_update_check: true,
             app_update_last: 0,
             app_update_notified: String::new(),
+            ghub_bridge: true,
         }
     }
 }

@@ -8,11 +8,17 @@
 **新しい版を配るときは `crates/device-hub/Cargo.toml` の version を上げて main に push する
 (配布物を付けるなら同じ版で `vX.Y.Z` の GitHub Release を作る)**。自己更新はせず、ページを開くだけ。
 
+**G HUB 互換の電池連携** (`crates/devhub-ghub`、既定 ON): G HUB (`lghub_agent.exe`) が動いていない間だけ
+`ws://localhost:9010` を開き、Stream Deck の「GHub Battery」(fresh4/streamdeck-ghub-battery-plugin) 等に
+残量を答える。loopback 限定 + `Origin` が無い/`file://` の接続だけ (Web ページから読ませない)。
+実機なしの確認は `cargo run -p devhub-ghub --example fake`。
+
 ## 構成
 
 ```
 crates/devhub-core   契約 v2 (model / backend トレイト) + keys + registry + デモバックエンド   ← UI と HID の境界
 crates/devhub-hid    実機ドライバ (HID)                                                       ← バックエンド担当
+crates/devhub-ghub   G HUB 互換の電池残量の窓口 (ws://localhost:9010、他社プラグイン向け・読み取りのみ)
 crates/device-hub    GPUI フロントエンド (Liquid Glass)                                         ← フロント担当
 vendor/              GPU backdrop を足した gpui-pre / gpui-pre-windows (GPU backdrop パッチ)
 docs/NEXT_TASKS.md      次にやること (v4)

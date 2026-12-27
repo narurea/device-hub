@@ -442,10 +442,52 @@ impl Hub {
     pub fn poll_battery(&self) {
         for s in self.sessions.values() {
             let has_battery = s.caps.as_ref().is_some_and(|c| c.battery);
-            if s.ready() && (has_battery || s.info.battery.is_some()) {
+            // 休眠中に開いたデバイスは読み込みに失敗したままになる (ready でない)。
+            // ここで問い合わせ続けないと、覚醒に気付く通信が一度も起きない。
+            if (s.ready() || s.info.asleep) && (has_battery || s.info.battery.is_some()) {
                 let _ = s.tx.send(Job::Battery);
             }
         }
+    }
+
+    /// 残量が分かっているデバイス (G HUB 互換の窓口へ渡す)。デモは出さない。
+    ///
+    /// 一覧 (`devices`) ではなくセッションの情報を使う — 受信機の中の製品名は
+    /// 開いて初めて分かり、一覧側の名前は列挙のたびに戻るため。
+    pub fn battery_readings(&self) -> Vec<devhub_ghub::Reading> {
+        if self.demo {
+            return vec![];
+        }
+        let mut v: Vec<(&DeviceId, devhub_ghub::Reading)> = self
+            .sessions
+            .values()
+            .filter_map(|s| {
+                let b = s.info.battery?;
+                Some((
+                    &s.id,
+                    devhub_ghub::Reading {
+                        vendor: s.info.vendor.clone(),
+                        name: s.info.name.clone(),
+                        kind: match s.info.kind {
+                            DeviceKind::Mouse => devhub_ghub::Kind::Mouse,
+                            DeviceKind::Keyboard => devhub_ghub::Kind::Keyboard,
+                            DeviceKind::Other => devhub_ghub::Kind::Other,
+                        },
+                        pid: s.info.pid,
+                        logitech: s.info.driver == DriverKind::Logitech,
+                        wireless: matches!(
+                            s.info.transport,
+                            Transport::Wireless24G | Transport::Bluetooth
+                        ),
+                        asleep: s.info.asleep,
+                        percent: b.percent?.min(100),
+                        charging: b.charging,
+                    },
+                ))
+            })
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(b.0));
+        v.into_iter().map(|x| x.1).collect()
     }
 
     pub fn set_travel(&mut self, id: &DeviceId, on: bool) {

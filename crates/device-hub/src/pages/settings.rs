@@ -303,6 +303,35 @@ impl Shell {
                 )),
         );
 
+        let ghub_help = {
+            use devhub_ghub::Status::*;
+            match self.ghub.status() {
+                Off => "オフ".to_string(),
+                NoDevice => "残量の分かるデバイスを待っています".to_string(),
+                Serving => match self.ghub.clients() {
+                    0 => "待ち受け中 (プラグインの接続待ち)".to_string(),
+                    n => format!("連携中 — {n} 件のプラグインが接続しています"),
+                },
+                GhubRunning => "G HUB が起動しているので G HUB に任せています".to_string(),
+                PortBusy => "別のアプリがポート 9010 を使っているため連携できません".to_string(),
+            }
+        };
+        let ghub = ui::card_titled("他のアプリとの連携", "plug", None).child(
+            ui::body()
+                .pb(px(12.))
+                .child(ui::row_first(
+                    "G HUB の代わりに電池残量を伝える",
+                    Some("G HUB が起動していない間、Stream Deck の「GHub Battery」など G HUB から残量を読むプラグインに答えます。この PC の中だけで動きます"),
+                    ui::toggle("ghub-bridge", self.prefs.ghub_bridge, cx, |this, on, cx| {
+                        this.prefs.ghub_bridge = on;
+                        this.prefs.save();
+                        this.ghub.set_enabled(on);
+                        cx.notify();
+                    }),
+                ))
+                .child(ui::row("状態", Some(&ghub_help), div())),
+        );
+
         let cur = env!("CARGO_PKG_VERSION");
         let busy = self.app_update_busy;
         let upd = self.app_update.clone();
@@ -407,6 +436,7 @@ impl Shell {
                         backend.into_any_element(),
                         fw.into_any_element(),
                         resident.into_any_element(),
+                        ghub.into_any_element(),
                         app_update.into_any_element(),
                         about.into_any_element(),
                     ])),

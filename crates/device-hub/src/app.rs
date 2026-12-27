@@ -391,6 +391,8 @@ pub struct Shell {
     pub app_update: Option<devhub_update::AppUpdate>,
     /// 更新確認の通信中。
     pub app_update_busy: bool,
+    /// G HUB 互換の電池残量の窓口 (Stream Deck プラグイン等)。
+    pub ghub: devhub_ghub::Bridge,
 
     toast_timer: bool,
     /// 自窓の HWND — 最小化/背面中にワーキングセットを OS へ返すために使う。
@@ -645,6 +647,7 @@ impl Shell {
         .detach();
 
         let route = Route::Home;
+        let ghub_bridge = prefs.ghub_bridge;
         Self {
             hub,
             prefs,
@@ -701,6 +704,7 @@ impl Shell {
             auto_form: Default::default(),
             app_update: None,
             app_update_busy: false,
+            ghub: devhub_ghub::Bridge::start(ghub_bridge),
             toast_timer: false,
             #[cfg(windows)]
             hwnd: window_hwnd(window),
@@ -716,6 +720,7 @@ impl Shell {
 
     /// 列挙結果が来た後: 最後に開いていたデバイスへ自動で入る / 抜けたらホームへ。
     fn after_msg(&mut self, scan_succeeded: bool, cx: &mut Context<Self>) {
+        self.ghub.update(&self.hub.battery_readings());
         if let Route::Device(id) = &self.route {
             if !self.hub.devices.iter().any(|d| d.id == *id) && self.hub.scanned {
                 self.route = Route::Home;
