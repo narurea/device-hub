@@ -9,6 +9,7 @@
 //!   DEVHUB_FAST=1  GPU ガラスを切る (フォールバック確認)
 //!
 //! 引数:
+//!   --after-update <pid>  自己更新の直後 (前のプロセスの終了を待つ)
 //!   --background   窓を出さずにタスクトレイへ常駐して起動 (スタートアップ登録が付ける)
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -25,6 +26,8 @@ use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::*;
 
 fn main() {
+    // 自己更新で起動し直されたとき: 前のプロセスがデバイスとトレイを手放すまで待つ。
+    device_hub::appupdate::wait_for_previous();
     device_hub::rawinput::start(); // 実測ポーリングレート計測 (Raw Input)
     gpui_kit::application()
         .with_assets(gpui_kit::assets::AllAssets)

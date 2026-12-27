@@ -363,6 +363,11 @@ impl Shell {
             ));
         if let Some(u) = upd.as_ref().filter(|u| u.newer) {
             let url = u.url.clone();
+            let installable = u.asset.is_some();
+            let dl = self
+                .app_update_dl
+                .as_ref()
+                .map(|p| p.load(std::sync::atomic::Ordering::Relaxed));
             let help = u
                 .notes
                 .as_deref()
@@ -372,29 +377,38 @@ impl Shell {
                     if u.from_release {
                         "Release ページからダウンロードできます".into()
                     } else {
-                        "main ブランチが更新されています (ソースからビルド)".into()
+                        "新しい版を準備中です。配布が始まると、ここから更新できます".into()
                     }
                 });
+            let label = match dl {
+                Some(p) if p >= 100 => "再起動します…".to_string(),
+                Some(p) => format!("ダウンロード中 {p}%"),
+                None if installable => "更新して再起動".into(),
+                None if u.from_release => "ダウンロードページを開く".into(),
+                None => "変更履歴を開く".into(),
+            };
             update_body = update_body.child(ui::row(
                 &format!("新しいバージョン v{}", u.latest),
                 Some(&help),
                 ui::button(
                     "app-update-open",
-                    if u.from_release {
-                        "ダウンロードページを開く"
-                    } else {
-                        "変更履歴を開く"
-                    },
+                    &label,
                     Some("download"),
                     Btn::Primary,
                     cx,
-                    move |_this, _, cx| cx.open_url(&url),
+                    move |this, _, cx| {
+                        if installable {
+                            this.install_app_update(cx);
+                        } else {
+                            cx.open_url(&url);
+                        }
+                    },
                 ),
             ));
         }
         update_body = update_body.child(ui::row(
             "自動で確認する",
-            Some("起動時と、常駐中は 24 時間ごとに確認します (新しい版は通知でお知らせ・自動では入れ替えません)"),
+            Some("起動時と、常駐中は 24 時間ごとに確認します (新しい版は通知でお知らせ・押すまで入れ替えません)"),
             ui::toggle(
                 "app-update-auto",
                 self.prefs.app_update_check,

@@ -5,8 +5,9 @@
 既定で常駐する (スタートアップ登録 + タスクトレイ、× で閉じても裏で動く — `device-hub/src/resident.rs`)。
 アプリ本体の更新確認あり (`device-hub/src/appupdate.rs` → `devhub-update/src/app.rs`)。確認先は GitHub の
 `narurea/device-hub`: Release があればその最新タグ、無ければ `main` の `crates/device-hub/Cargo.toml` の version。
-**新しい版を配るときは `crates/device-hub/Cargo.toml` の version を上げて main に push する
-(配布物を付けるなら同じ版で `vX.Y.Z` の GitHub Release を作る)**。自己更新はせず、ページを開くだけ。
+「更新して再起動」で Release の `device-hub.exe` を取得 → SHA-256 照合 → 入れ替え → 再起動 (`devhub-update/src/install.rs`)。
+**新しい版を配るときは `crates/device-hub/Cargo.toml` (と `Cargo.lock`) の version を上げ、`CHANGELOG.md` に
+その版の節を足して main に push する** — CI が Release `vX.Y.Z` を自動で公開する (`scripts/publish-release.sh`)。
 
 **G HUB 互換の電池連携** (`crates/devhub-ghub`、既定 ON): G HUB (`lghub_agent.exe`) が動いていない間だけ
 `ws://localhost:9010` を開き、Stream Deck の「GHub Battery」(fresh4/streamdeck-ghub-battery-plugin) 等に

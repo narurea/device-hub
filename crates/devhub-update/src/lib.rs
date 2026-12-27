@@ -11,6 +11,8 @@ use devhub_core::model::FirmwareFeed;
 
 /// Device HUB 本体の更新確認 (GitHub)。
 pub mod app;
+/// 新しい exe の取得と入れ替え (アプリの自己更新)。
+pub mod install;
 pub use app::{check_app, AppUpdate};
 use std::time::Duration;
 

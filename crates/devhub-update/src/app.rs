@@ -1,4 +1,4 @@
-//! Device HUB 本体の更新確認 (読み取り専用 — ダウンロードや自己更新はしない)。
+//! Device HUB 本体の更新確認 (読み取り専用 — 取得と入れ替えは `install`)。
 //!
 //! 確認先は GitHub の公開リポジトリ:
 //!
@@ -9,11 +9,14 @@
 //!
 //! 送るのは汎用の User-Agent だけ (個人情報・端末情報は送らない)。失敗は `UpdateError`。
 
+use crate::install::Asset;
 use crate::UpdateError;
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(6);
-const UA: &str = "DeviceHub-UpdateCheck";
+pub(crate) const UA: &str = "DeviceHub-UpdateCheck";
+/// 自己更新に使う Release の添付ファイル名 (`scripts/publish-release.sh` が載せる)。
+const EXE_ASSET: &str = "device-hub.exe";
 
 /// 確認結果。
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +31,8 @@ pub struct AppUpdate {
     pub notes: Option<String>,
     /// Release から取れた (false = ブランチの Cargo.toml から)。
     pub from_release: bool,
+    /// アプリだけで入れ替えられる exe (チェックサム付きで公開されているときだけ)。
+    pub asset: Option<Asset>,
 }
 
 /// `repo` = `owner/name`、`branch` = 既定ブランチ、`current` = 実行中の版。
@@ -66,6 +71,7 @@ pub fn check_app(repo: &str, branch: &str, current: &str) -> Result<AppUpdate, U
                 url: format!("https://github.com/{repo}/commits/{branch}"),
                 notes: None,
                 from_release: false,
+                asset: None,
             })
         }
         Err(ureq::Error::Status(code, _)) => {
@@ -105,6 +111,24 @@ fn from_release_json(
         url,
         notes,
         from_release: true,
+        asset: exe_asset(v, repo),
+    })
+}
+
+/// 添付の exe。このリポジトリの Release からの URL と SHA-256 が揃わなければ使わない。
+fn exe_asset(v: &serde_json::Value, repo: &str) -> Option<Asset> {
+    let a = v["assets"]
+        .as_array()?
+        .iter()
+        .find(|a| a["name"].as_str() == Some(EXE_ASSET))?;
+    let url = a["browser_download_url"].as_str()?;
+    let sha256 = a["digest"].as_str()?.strip_prefix("sha256:")?;
+    let trusted = url.starts_with(&format!("https://github.com/{repo}/releases/download/"));
+    let hex = sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit());
+    (trusted && hex).then(|| Asset {
+        url: url.into(),
+        size: a["size"].as_u64().unwrap_or(0),
+        sha256: sha256.to_ascii_lowercase(),
     })
 }
 
@@ -154,8 +178,27 @@ mod tests {
         assert_eq!(u.latest, "0.3.0");
         assert!(u.newer && u.from_release);
         assert_eq!(u.notes.as_deref(), Some("Logitech 対応"));
+        assert_eq!(u.asset, None);
         let same = from_release_json(&v, "o/r", "0.3.0").unwrap();
         assert!(!same.newer);
+    }
+
+    #[test]
+    fn exe_asset_needs_checksum_and_our_repo() {
+        let mk = |url: &str, digest: serde_json::Value| {
+            serde_json::json!({"assets": [
+                {"name": "device-hub-windows-x64.zip"},
+                {"name": "device-hub.exe", "size": 5, "digest": digest, "browser_download_url": url},
+            ]})
+        };
+        let good = "https://github.com/o/r/releases/download/v1/device-hub.exe";
+        let sha = format!("sha256:{}", "Ab".repeat(32));
+        let a = exe_asset(&mk(good, sha.clone().into()), "o/r").unwrap();
+        assert_eq!((a.size, a.sha256), (5, "ab".repeat(32)));
+        assert!(exe_asset(&mk(good, serde_json::Value::Null), "o/r").is_none());
+        assert!(exe_asset(&mk(good, "sha256:zz".into()), "o/r").is_none());
+        let other = "https://github.com/evil/r/releases/download/v1/device-hub.exe";
+        assert!(exe_asset(&mk(other, sha.into()), "o/r").is_none());
     }
 
     /// 実際の GitHub に問い合わせる (ネットワークが要るので既定では走らせない)。

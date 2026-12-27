@@ -391,6 +391,8 @@ pub struct Shell {
     pub app_update: Option<devhub_update::AppUpdate>,
     /// 更新確認の通信中。
     pub app_update_busy: bool,
+    /// 更新のダウンロード中なら進み具合 (%)。
+    pub app_update_dl: Option<std::sync::Arc<std::sync::atomic::AtomicU8>>,
     /// G HUB 互換の電池残量の窓口 (Stream Deck プラグイン等)。
     pub ghub: devhub_ghub::Bridge,
 
@@ -493,6 +495,7 @@ impl Shell {
                             this.hub.poll_battery();
                         }
                         this.mem_tick();
+                        this.after_update_tick(ticks, cx);
                         // アプリ本体の更新確認 (起動 ~6 秒後と以後 24 時間ごと。間引きは中で)。
                         if ticks >= 3 {
                             this.check_app_update(false, cx);
@@ -704,6 +707,7 @@ impl Shell {
             auto_form: Default::default(),
             app_update: None,
             app_update_busy: false,
+            app_update_dl: None,
             ghub: devhub_ghub::Bridge::start(ghub_bridge),
             toast_timer: false,
             #[cfg(windows)]
@@ -1664,7 +1668,11 @@ impl Shell {
                     .child(self.side_nav(
                         "settings",
                         "settings",
-                        "アプリ設定",
+                        if self.app_update.as_ref().is_some_and(|u| u.newer) {
+                            "アプリ設定 (更新あり)"
+                        } else {
+                            "アプリ設定"
+                        },
                         settings_sel,
                         Route::Settings,
                         cx,
@@ -2096,4 +2104,9 @@ impl Shell {
 
     #[cfg(not(windows))]
     fn mem_tick(&mut self) {}
+
+    #[cfg(windows)]
+    pub(crate) fn hwnd(&self) -> isize {
+        self.hwnd
+    }
 }

@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
@@ -31,3 +34,22 @@ jobs:
         with:
           name: device-hub-windows-x64
           path: dist/
+
+  # main で版 (crates/device-hub/Cargo.toml) が上がっていたら GitHub Release を公開する。
+  # アプリの「更新して再起動」はここから exe を取る。
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: device-hub-windows-x64
+          path: dist
+      - name: Publish release
+        run: ./scripts/publish-release.sh dist
+        env:
+          GH_TOKEN: ${{ github.token }}

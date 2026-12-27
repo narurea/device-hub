@@ -7,6 +7,7 @@
 //! - `glass` … Liquid Glass の面 (GPU backdrop-filter)
 //! - `motion` … ばねアニメーション・要素位置の記録
 //! - `store` … バックエンド (devhub-core 契約) との橋。デバイスごとのワーカースレッド
+//! - `appupdate` … アプリ本体の更新確認と自己更新
 //! - `resident` … 常駐 (スタートアップ登録・タスクトレイ・閉じても終了しない)
 //! - `theme` / `wallpaper` / `prefs` / `keycode`
 
