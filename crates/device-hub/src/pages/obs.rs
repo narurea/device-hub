@@ -124,12 +124,12 @@ impl Shell {
             .child(
                 div()
                     .size(px(48.))
-                    .rounded(px(14.))
-                    .bg(p.accent_soft)
+                    .rounded(px(theme::R_CARD))
+                    .bg(p.card)
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(ui::icon("cast", 22., p.accent)),
+                    .child(ui::icon("cast", 22., p.fg)),
             )
             .child(
                 div()
@@ -165,7 +165,7 @@ impl Shell {
             .w_full()
             .min_h(px(200.))
             .p(px(18.))
-            .rounded(px(14.))
+            .rounded(px(theme::R_CARD))
             .flex()
             .items_center()
             .justify_center()
@@ -188,7 +188,8 @@ impl Shell {
         }
         let preview = ui::card_titled("プレビュー", "monitor-play", Some(mode_sw.into_any_element())).child(
             ui::body()
-                .pt(px(8.))
+                .pt(px(14.))
+                .pb(px(14.))
                 .gap(px(8.))
                 .child(stage)
                 .child(ui::faint(format!(
@@ -272,18 +273,11 @@ impl Shell {
                 .cursor_pointer()
                 .px(px(8.))
                 .h(px(20.))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(if cur_pre.is_none() { p.accent } else { p.hair })
-                .bg(if cur_pre.is_none() {
-                    p.accent_soft
-                } else {
-                    gpui::transparent_black()
-                })
+                .rounded(px(theme::R_CTRL))
+                .map(|d| ui::pick(d, cur_pre.is_none(), cx))
                 .flex()
                 .items_center()
-                .text_size(px(11.))
-                .text_color(if cur_pre.is_none() { p.accent } else { p.sub })
+                .text_size(px(theme::T_SMALL))
                 .child("自動")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.obs_edit(cx, |c| c.pressed = None);
@@ -724,7 +718,8 @@ impl Shell {
             });
         let keys_card = ui::card_titled("表示するキー", "keyboard", Some(key_tools.into_any_element())).child(
             ui::body()
-                .pt(px(10.))
+                .pt(px(14.))
+                .pb(px(14.))
                 .gap(px(8.))
                 .child(view)
                 .child(ui::faint(format!(
@@ -745,7 +740,7 @@ impl Shell {
                     .id(ElementId::Name(format!("obs-btn-{i}").into()))
                     .px(px(12.))
                     .py(px(7.))
-                    .rounded(px(10.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
                     .flex()
                     .items_center()
@@ -755,8 +750,6 @@ impl Shell {
                     } else {
                         p.accent_soft
                     })
-                    .border_1()
-                    .border_color(if off { p.hair } else { p.accent })
                     .child(ui::icon(
                         if off { "eye-off" } else { "eye" },
                         14.,
@@ -764,7 +757,7 @@ impl Shell {
                     ))
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(px(theme::T_HEAD))
                             .text_color(if off { p.faint } else { p.fg })
                             .child(name.clone()),
                     )
@@ -785,7 +778,8 @@ impl Shell {
         }
         let btn_card = ui::card_titled("表示するマウスボタン", "mouse", None).child(
             ui::body()
-                .pt(px(8.))
+                .pt(px(14.))
+                .pb(px(14.))
                 .gap(px(8.))
                 .child(chips)
                 .child(ui::faint(
@@ -807,26 +801,27 @@ impl Shell {
                         .size(px(20.))
                         .flex_none()
                         .rounded_full()
-                        .bg(p.accent_soft)
+                        .bg(p.ctrl)
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(11.))
-                        .text_color(p.accent)
+                        .text_size(px(theme::T_SMALL))
+                        .text_color(p.fg)
                         .child(n.to_string()),
                 )
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(12.5))
+                        .text_size(px(theme::T_HEAD))
                         .text_color(p.sub)
                         .child(t.to_string()),
                 )
         };
         let howto = ui::card_titled("OBS への追加", "badge-info", None).child(
             ui::body()
-                .pt(px(8.))
+                .pt(px(14.))
+                .pb(px(14.))
                 .gap(px(10.))
                 .child(step("1", "devhub_obs.dll を C:\\ProgramData\\obs-studio\\plugins\\devhub_obs\\bin\\64bit\\ に置いて OBS を起動"))
                 .child(step("2", "ソース追加 →「Device HUB キーボード」「Device HUB マウス」を別々に追加 (両方を 1 枚にするなら「Device HUB Live」)"))
@@ -844,6 +839,9 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap(px(theme::PAGE_GAP))
+                    .w_full()
+                    .max_w(px(theme::PAGE_MAX))
+                    .mx_auto()
                     .p(px(theme::PAGE_PAD))
                     .pt(px(theme::PAGE_TOP))
                     .pb(px(theme::PAGE_BOT))

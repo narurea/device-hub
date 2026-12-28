@@ -1,7 +1,8 @@
 # GPUI Device HUB
 
 ブラウザ (www.mouse.fit / hub.xsyd.top) や公式アプリ (Logitech G HUB / MonsGeek) を使わずに
-マウス・キーボードを設定する、Windows 用の個人 GPUI アプリ。デザインは Liquid Glass。
+マウス・キーボードを設定する、Windows 用の個人 GPUI アプリ。デザインの約束は docs/FRONTEND.md「デザイン」
+(静かな不透明パネル + サイドバーだけガラス。アクセント色 = オン / 実行、明るい板 = 選択中)。
 既定で常駐する (スタートアップ登録 + タスクトレイ、× で閉じても裏で動く — `device-hub/src/resident.rs`)。
 アプリ本体の更新確認あり (`device-hub/src/appupdate.rs` → `devhub-update/src/app.rs`)。確認先は GitHub の
 `narurea/device-hub`: Release があればその最新タグ、無ければ `main` の `crates/device-hub/Cargo.toml` の version。
@@ -20,7 +21,7 @@
 crates/devhub-core   契約 v2 (model / backend トレイト) + keys + registry + デモバックエンド   ← UI と HID の境界
 crates/devhub-hid    実機ドライバ (HID)                                                       ← バックエンド担当
 crates/devhub-ghub   G HUB 互換の電池残量の窓口 (ws://localhost:9010、他社プラグイン向け・読み取りのみ)
-crates/device-hub    GPUI フロントエンド (Liquid Glass)                                         ← フロント担当
+crates/device-hub    GPUI フロントエンド                                                        ← フロント担当
 vendor/              GPU backdrop を足した gpui-pre / gpui-pre-windows (GPU backdrop パッチ)
 docs/NEXT_TASKS.md      次にやること (v4)
 docs/LAMZU_MAYA_X_V2_AUDIT2.md  LAMZU MAYA X V2 再監査 (要修正 P1/P2・名前の対応表・作業順)

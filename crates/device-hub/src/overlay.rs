@@ -25,6 +25,7 @@ impl Shell {
         let [ax, ay, aw, ah] = pop.anchor;
         let w = aw.max(pop.min_w).max(160.);
         let items = pop.items.clone();
+        let cursor = pop.cursor;
         let n = items.len();
         let item_h = 34.;
         let height = (n as f32 * item_h + 12.).min(380.);
@@ -50,17 +51,18 @@ impl Shell {
                     .flex_none()
                     .items_center()
                     .gap(px(9.))
-                    .rounded(px(9.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
                     .hover(|s| s.bg(p.ctrl_hover))
-                    .when(sel, |d| d.bg(p.accent_soft))
+                    .when(sel, |d| d.bg(p.ctrl_hover))
+                    .when(cursor == Some(i), |d| d.border_2().border_color(p.accent))
                     .when_some(it.swatch, |d, c| d.child(ui::swatch(c, 14., false)))
                     .when_some(it.icon, |d, ic| d.child(ui::icon(ic, 14., p.sub)))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(13.))
+                            .text_size(px(theme::T_HEAD))
                             .text_color(if it.danger { p.danger } else { p.fg })
                             .whitespace_nowrap()
                             .overflow_hidden()
@@ -98,7 +100,7 @@ impl Shell {
                         .w(px(w))
                         .max_h(px(380.))
                         .opacity(k)
-                        .rounded(px(14.))
+                        .rounded(px(theme::R_CARD))
                         .shadow(vec![BoxShadow {
                             color: p.shadow,
                             offset: point(px(0.), px(16.)),
@@ -107,7 +109,7 @@ impl Shell {
                             inset: false,
                         }])
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(glass::surface(glass::Kind::Sheet, 14.))
+                        .child(glass::surface(glass::Kind::Sheet, theme::R_CARD))
                         .child(
                             div()
                                 .id("popup-list")
@@ -148,7 +150,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .rounded(px(14.))
+                    .rounded(px(theme::R_CARD))
                     .opacity(k)
                     .ml(px((1. - k) * 30.))
                     .shadow(vec![BoxShadow {
@@ -158,7 +160,7 @@ impl Shell {
                         spread_radius: px(-8.),
                         inset: false,
                     }])
-                    .child(glass::surface(glass::Kind::Sheet, 14.))
+                    .child(glass::surface(glass::Kind::Sheet, theme::R_CARD))
                     .child(div().relative().child(ui::icon(
                         if t.error {
                             "circle-alert"
@@ -171,7 +173,7 @@ impl Shell {
                     .child(
                         div()
                             .relative()
-                            .text_size(px(13.))
+                            .text_size(px(theme::T_HEAD))
                             .text_color(p.fg)
                             .child(t.msg.clone()),
                     )
@@ -243,7 +245,7 @@ impl Shell {
                         .max_h(relative(0.9))
                         .mt(px((1. - k) * 24.))
                         .opacity(k)
-                        .rounded(px(24.))
+                        .rounded(px(theme::R_CARD))
                         .shadow(vec![BoxShadow {
                             color: p.shadow,
                             offset: point(px(0.), px(24.)),
@@ -252,7 +254,7 @@ impl Shell {
                             inset: false,
                         }])
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(glass::surface(glass::Kind::Sheet, 24.))
+                        .child(glass::surface(glass::Kind::Sheet, theme::R_CARD))
                         .child(
                             div()
                                 .relative()
@@ -375,13 +377,13 @@ impl Shell {
             .child(
                 div()
                     .h(px(84.))
-                    .rounded(px(16.))
+                    .rounded(px(theme::R_CARD))
                     .flex()
                     .items_center()
                     .justify_center()
                     .bg(p.ctrl)
                     .border_1()
-                    .border_color(theme::alpha(p.accent, 0.4))
+                    .border_color(p.edge)
                     .child(ui::big_number(label, 26.)),
             )
             .child(ui::faint(
@@ -450,17 +452,10 @@ impl Shell {
                     .child(
                         div()
                             .size(px(64.))
-                            .rounded(px(18.))
+                            .rounded(px(theme::R_CARD))
                             .bg(theme::rgb_of(c))
                             .border_1()
-                            .border_color(p.edge)
-                            .shadow(vec![BoxShadow {
-                                color: theme::alpha(theme::rgb_of(c), 0.5),
-                                offset: point(px(0.), px(8.)),
-                                blur_radius: px(24.),
-                                spread_radius: px(-6.),
-                                inset: false,
-                            }]),
+                            .border_color(p.edge),
                     )
                     .child(
                         div()
@@ -582,21 +577,10 @@ impl Shell {
                     .px(px(12.))
                     .flex()
                     .items_center()
-                    .rounded(px(10.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
-                    .text_size(px(12.5))
-                    .border_1()
-                    .when(on, |d| {
-                        d.bg(p.accent_soft)
-                            .border_color(theme::alpha(p.accent, 0.5))
-                            .text_color(p.fg)
-                    })
-                    .when(!on, |d| {
-                        d.bg(p.ctrl)
-                            .border_color(p.hair)
-                            .text_color(p.sub)
-                            .hover(|s| s.bg(p.ctrl_hover))
-                    })
+                    .text_size(px(theme::T_HEAD))
+                    .map(|d| ui::pick(d, on, cx))
                     .child(kind_label(k))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let nd = default_action(k);
@@ -619,21 +603,10 @@ impl Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(11.))
+                .rounded(px(theme::R_CTRL))
                 .cursor_pointer()
-                .text_size(px(12.5))
-                .border_1()
-                .when(on, |d| {
-                    d.bg(p.accent_soft)
-                        .border_color(theme::alpha(p.accent, 0.55))
-                        .text_color(p.fg)
-                })
-                .when(!on, |d| {
-                    d.bg(p.ctrl)
-                        .border_color(p.hair)
-                        .text_color(p.sub)
-                        .hover(|s| s.bg(p.ctrl_hover))
-                })
+                .text_size(px(theme::T_HEAD))
+                .map(|d| ui::pick(d, on, cx))
                 .child(label.to_string())
         };
         let set = |a: ButtonAction| {
@@ -840,7 +813,7 @@ impl Shell {
                         div()
                             .id("cap-box")
                             .h(px(70.))
-                            .rounded(px(16.))
+                            .rounded(px(theme::R_CARD))
                             .flex()
                             .flex_col()
                             .items_center()

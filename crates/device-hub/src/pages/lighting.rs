@@ -95,28 +95,17 @@ impl Shell {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .rounded(px(11.))
+                        .rounded(px(theme::R_CTRL))
                         .cursor_pointer()
-                        .text_size(px(12.5))
-                        .border_1()
-                        .when(on, |d| {
-                            d.bg(p.accent_soft)
-                                .border_color(theme::alpha(p.accent, 0.55))
-                                .text_color(p.fg)
-                        })
-                        .when(!on, |d| {
-                            d.bg(p.ctrl)
-                                .border_color(p.hair)
-                                .text_color(p.sub)
-                                .hover(|s| s.bg(p.ctrl_hover))
-                        })
+                        .text_size(px(theme::T_HEAD))
+                        .map(|d| ui::pick(d, on, cx))
                         .when(e.per_key, |d| d.child(ui::icon("brush", 13., p.accent)))
                         .child(e.name.clone())
                         .on_click(cx.listener(move |this, _, _, cx| s2(this, cx))),
                 );
             }
 
-            let mut body = ui::body().pt(px(6.));
+            let mut body = ui::body();
             if area.switchable {
                 // 全体トグル: ゾーンがある機種では全ゾーンをまとめて開閉する。
                 let s2 = send(Rc::new(|l| {
@@ -237,7 +226,7 @@ impl Shell {
                     let dot = if pi == 0 {
                         let mut strips = div()
                             .size(px(22.))
-                            .rounded(px(11.))
+                            .rounded_full()
                             .overflow_hidden()
                             .flex()
                             .border_2()
@@ -516,7 +505,7 @@ impl Shell {
                     .collect();
                 let view =
                     self.keyboard_view("lit-preview", &kc, caps_v, cx, Rc::new(|_, _, _, _| {}));
-                let mut prev_body = ui::body().pt(px(10.)).pb(px(14.)).gap(px(8.)).child(view);
+                let mut prev_body = ui::body().pt(px(14.)).pb(px(14.)).gap(px(8.)).child(view);
                 // DirectDrive 対応エリアでは「実機でプレビュー」トグルを出す。
                 // カードはコンテンツ幅がウィンドウを超え得るので、ヘッダー右端ではなく
                 // 本文先頭 (常に見える左側) に置く。
@@ -691,7 +680,7 @@ impl Shell {
                         ui::card_titled("キーごとの色", "brush", Some(tools.into_any_element()))
                             .child(
                                 ui::body()
-                                    .pt(px(10.))
+                                    .pt(px(14.))
                                     .pb(px(14.))
                                     .gap(px(10.))
                                     .child(view)

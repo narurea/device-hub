@@ -399,7 +399,7 @@ impl Shell {
         let preamp = self.peq_preamp_row(caps, state, bands, window, cx);
         let strip = self.peq_strip(bands, cx);
         let editor = self.peq_editor(pc, bands, window, cx);
-        let mut body = ui::body().pt(px(8.)).gap(px(12.)).child(graph);
+        let mut body = ui::body().pt(px(14.)).pb(px(14.)).gap(px(12.)).child(graph);
         if let Some(p) = preamp {
             body = body.child(p);
         }
@@ -739,7 +739,7 @@ impl Shell {
             .relative()
             .flex_1()
             .h(px(GRAPH_H))
-            .rounded(px(10.))
+            .rounded(px(theme::R_CTRL))
             .bg(theme::alpha(p.faint, 0.05))
             .border_1()
             .border_color(p.hair)
@@ -812,9 +812,9 @@ impl Shell {
                             .right(px(10.))
                             .px(px(8.))
                             .py(px(3.))
-                            .rounded(px(7.))
+                            .rounded(px(theme::R_IN))
                             .bg(theme::alpha(p.solid, 0.75))
-                            .text_size(px(11.))
+                            .text_size(px(theme::T_SMALL))
                             .text_color(p.sub)
                             .child(format!("{} Hz · {:+.1} dB", fmt_freq(f.round() as u16), db)),
                     );
@@ -962,7 +962,7 @@ impl Shell {
                 div()
                     .pl(px(30.))
                     .pt(px(2.))
-                    .text_size(px(11.))
+                    .text_size(px(theme::T_SMALL))
                     .text_color(p.faint)
                     .child("ハンドルをドラッグで周波数とゲイン · ホイールで Q (帯域幅)"),
             )
@@ -1054,7 +1054,7 @@ impl Shell {
             } else if b.gain > 0. {
                 p.accent
             } else {
-                theme::hex(0xe0704a, 0.95)
+                p.warn
             };
             let gain_txt = if gainless(b.filter) {
                 "—".to_string()
@@ -1067,20 +1067,13 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .py(px(7.))
-                    .rounded(px(10.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
                     .flex()
                     .flex_col()
                     .items_center()
                     .gap(px(2.))
-                    .bg(if on {
-                        theme::alpha(col, 0.16)
-                    } else {
-                        theme::alpha(p.faint, 0.06)
-                    })
-                    .border_1()
-                    .border_color(if on { col } else { p.hair })
-                    .hover(|s| s.bg(theme::alpha(p.faint, 0.12)))
+                    .map(|d| ui::pick(d, on, cx))
                     .child(
                         div()
                             .flex()
@@ -1089,7 +1082,7 @@ impl Shell {
                             .child(div().size(px(7.)).rounded_full().bg(col))
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(px(theme::T_SMALL))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(if on { p.fg } else { p.sub })
                                     .child(format!("{} {}", i + 1, b.filter.label())),
@@ -1097,14 +1090,14 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(px(theme::T_HEAD))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.fg)
                             .child(format!("{}Hz", fmt_freq(b.freq))),
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(theme::T_SMALL))
                             .text_color(gain_col)
                             .child(gain_txt),
                     )
@@ -1227,7 +1220,7 @@ impl Shell {
             |label: &str, hint: Option<&str>, input: Entity<InputState>, slider: Stateful<Div>| {
                 let mut lab = div().flex().flex_col().child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(px(theme::T_SMALL))
                         .text_color(p.sub)
                         .child(label.to_string()),
                 );
@@ -1246,7 +1239,7 @@ impl Shell {
                     .flex_col()
                     .gap(px(8.))
                     .p(px(12.))
-                    .rounded(px(10.))
+                    .rounded(px(theme::R_CTRL))
                     .bg(theme::alpha(p.faint, 0.05))
                     .border_1()
                     .border_color(p.hair)

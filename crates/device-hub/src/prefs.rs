@@ -12,6 +12,8 @@ pub struct Prefs {
     pub accent: u8,
     /// フォント (theme::FONT_OPTIONS の id)。
     pub font: String,
+    /// 適用済みのデザインの版。新しい見た目の既定値を 1 度だけ当てるために使う。
+    pub design: u8,
     /// GPU ガラス (false で不透明な面)。
     pub glass: bool,
     /// アニメーション。
@@ -139,7 +141,8 @@ impl Default for Prefs {
         Self {
             theme: "dark".into(),
             accent: 0,
-            font: "modern".into(),
+            font: "windows".into(),
+            design: 0,
             glass: true,
             motion: true,
             wallpaper: None,
@@ -171,10 +174,27 @@ fn path() -> Option<PathBuf> {
 
 impl Prefs {
     pub fn load() -> Self {
-        path()
+        let mut p: Self = path()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if p.adopt_design() {
+            p.save();
+        }
+        p
+    }
+
+    /// 0.2.10 の新しい見た目へ。以前の既定フォント (Geist) のままなら Windows 標準に替える。
+    /// 自分で選んだ別のフォントはそのまま、替えたあとで Geist を選び直しても戻さない。
+    fn adopt_design(&mut self) -> bool {
+        if self.design >= 1 {
+            return false;
+        }
+        self.design = 1;
+        if self.font == "modern" {
+            self.font = "windows".into();
+        }
+        true
     }
 
     pub fn save(&self) {
@@ -192,5 +212,25 @@ impl Prefs {
 
     pub fn light(&self) -> bool {
         self.theme == "light"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Prefs;
+
+    #[test]
+    fn new_design_changes_the_old_default_font_once() {
+        let mut p: Prefs = serde_json::from_str(r#"{"font":"modern"}"#).unwrap();
+        assert!(p.adopt_design());
+        assert_eq!(p.font, "windows");
+        // 選び直した Geist は尊重する。
+        p.font = "modern".into();
+        assert!(!p.adopt_design());
+        assert_eq!(p.font, "modern");
+        // 以前から別のフォントを選んでいた人は変えない。
+        let mut p: Prefs = serde_json::from_str(r#"{"font":"yugothic"}"#).unwrap();
+        p.adopt_design();
+        assert_eq!(p.font, "yugothic");
     }
 }

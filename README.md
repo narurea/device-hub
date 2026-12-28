@@ -5,7 +5,7 @@ USB DACs — no browser required. Replaces keeping the vendor web configurators
 (`mouse.fit`, `hub.xsyd.top`) open.
 
 Built with [GPUI](https://github.com/zed-industries/zed) (Zed's GPU UI framework)
-with a Liquid Glass design.
+with a quiet, Windows-like design.
 
 **日本語版は下にあります → [日本語](#日本語)**
 
@@ -82,7 +82,7 @@ Archive the contents of `dist/` for the full release or the contents of
 ```
 crates/devhub-core    contract: capabilities, device model, backend traits, registry, demo backend
 crates/devhub-hid     Windows HID drivers (mouse.fit report-8/EEPROM, xsyd)
-crates/device-hub     GPUI frontend (Liquid Glass)
+crates/device-hub     GPUI frontend
 crates/devhub-obs     OBS source plugin + CPU renderer
 crates/devhub-update  firmware update notifications
 vendor/               gpui-pre / gpui-pre-windows with GPU backdrop patch
@@ -118,7 +118,7 @@ for inclusion shall be dual-licensed as above, without additional terms.
 
 磁気スイッチキーボード・ホール効果マウス・USB DAC を、ブラウザを開かずに設定する
 Windows 用ネイティブアプリです (公式 Web 設定ツール `mouse.fit` / `hub.xsyd.top` の代わり)。
-UI は GPUI + Liquid Glass デザイン。
+UI は GPUI。静かな Windows 風のデザイン。
 
 ### 主な機能
 

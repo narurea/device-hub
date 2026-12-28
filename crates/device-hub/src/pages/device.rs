@@ -89,6 +89,9 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap(px(theme::PAGE_GAP))
+                    .w_full()
+                    .max_w(px(theme::PAGE_MAX))
+                    .mx_auto()
                     .p(px(theme::PAGE_PAD))
                     .pt(px(theme::PAGE_TOP))
                     .pb(px(theme::PAGE_BOT))
@@ -233,20 +236,13 @@ impl Shell {
             .gap(px(16.))
             .child(
                 div()
-                    .size(px(60.))
-                    .rounded(px(19.))
+                    .size(px(48.))
+                    .rounded(px(theme::R_CARD))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(theme::accent_grad())
-                    .shadow(vec![BoxShadow {
-                        color: theme::alpha(p.accent, 0.4),
-                        offset: point(px(0.), px(10.)),
-                        blur_radius: px(24.),
-                        spread_radius: px(-8.),
-                        inset: false,
-                    }])
-                    .child(ui::icon(icon, 30., p.on_accent)),
+                    .bg(p.card)
+                    .child(ui::icon(icon, 24., p.fg)),
             )
             .child(
                 div()
@@ -254,7 +250,7 @@ impl Shell {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(3.))
+                    .gap(px(1.))
                     .child(
                         div()
                             .flex()
@@ -408,7 +404,7 @@ impl Shell {
                 ui::card_titled("ポーリング実測", "gauge", None)
                     .child(
                         ui::body()
-                            .pt(px(8.))
+                            .pt(px(14.))
                             .pb(px(14.))
                             .flex()
                             .items_baseline()
@@ -445,8 +441,8 @@ impl Shell {
         let b = |id: &'static str, icon: &str, on: bool| {
             div()
                 .id(id)
-                .size(px(30.))
-                .rounded(px(10.))
+                .size(px(32.))
+                .rounded(px(theme::R_CTRL))
                 .flex()
                 .items_center()
                 .justify_center()

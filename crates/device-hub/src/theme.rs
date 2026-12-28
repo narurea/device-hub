@@ -1,4 +1,9 @@
-//! デザイントークン (Liquid Glass)。
+//! デザイントークン。
+//!
+//! 見た目の約束 (docs/FRONTEND.md「デザイン」):
+//! - 窓全体が 1 枚の静かなパネル。壁紙はサイドバーにだけはっきり透ける。
+//! - **アクセント色 = オン / 実行**、**明るい板 (`raised`) = 選択中**。飾りには使わない。
+//! - 文字はどの面でもコントラスト 4.5:1 以上 (下のテストで確認)。
 //!
 //! 色はすべてここから取る。明暗・アクセント・ガラスの有無はプロセス全体の
 //! 設定 (atomics) で、`pal()` が今の配色を返す。
@@ -54,6 +59,12 @@ static FONT_SEL: AtomicU8 = AtomicU8::new(0);
 /// 未インストールでもフォールバックで日本語が豆腐にならない。
 pub const FONT_OPTIONS: &[(&str, &str, &str, &[&str])] = &[
     (
+        "windows",
+        "Windows 標準 (Segoe UI + Yu Gothic UI)",
+        "Segoe UI",
+        &["Yu Gothic UI", "Meiryo UI", "IBM Plex Sans JP"],
+    ),
+    (
         "modern",
         "モダン (Geist + IBM Plex Sans JP)",
         "Geist",
@@ -93,7 +104,7 @@ pub const FONT_OPTIONS: &[(&str, &str, &str, &[&str])] = &[
     ("meiryo", "Meiryo UI", "Meiryo UI", &["Yu Gothic UI"]),
 ];
 
-/// 選択中のフォント (prefs.font の index)。範囲外は 0 (modern)。
+/// 選択中のフォント (prefs.font の index)。範囲外は 0 (Windows 標準)。
 pub fn set_font_id(id: &str) {
     let i = FONT_OPTIONS.iter().position(|o| o.0 == id).unwrap_or(0);
     FONT_SEL.store(i as u8, Ordering::Relaxed);
@@ -168,14 +179,25 @@ static FONTS_GEIST: AtomicBool = AtomicBool::new(false);
 /// 等幅 (生データ・コード表示用のシステムフォント)。
 pub const FONT_MONO: &str = "Cascadia Mono";
 
-pub const SIDEBAR_W: f32 = 248.;
-pub const R_CARD: f32 = 22.;
-pub const R_CTRL: f32 = 12.;
-pub const GAP: f32 = 14.;
+pub const SIDEBAR_W: f32 = 236.;
+/// 角の丸み。グループ・タイル / 操作部・行 / 操作部の中の板 の 3 段だけ。
+pub const R_CARD: f32 = 14.;
+pub const R_CTRL: f32 = 10.;
+pub const R_IN: f32 = 7.;
+/// 文字サイズ。これ以外を増やさない (キーキャップの中と大きな数字は例外)。
+pub const T_SMALL: f32 = 12.;
+pub const T_BODY: f32 = 13.5;
+pub const T_HEAD: f32 = 13.;
+pub const T_TITLE: f32 = 24.;
+pub const GAP: f32 = 20.;
+/// 本文の最大幅 (大きな窓で「左に名前・右に操作」が離れすぎないように)。
+pub const PAGE_MAX: f32 = 1200.;
 /// ページの左右余白。
-pub const PAGE_PAD: f32 = 10.;
-/// ページ上部 (タイトルバーの下)。
-pub const PAGE_TOP: f32 = 36.;
+pub const PAGE_PAD: f32 = 32.;
+/// タイトルバー (窓ボタン) の高さ。本文はこの下で切れる。
+pub const TITLE_H: f32 = 36.;
+/// ページ上部の余白。
+pub const PAGE_TOP: f32 = 8.;
 /// ページ下部の余白。
 pub const PAGE_BOT: f32 = 48.;
 /// ページ内のセクション間隔。
@@ -200,8 +222,9 @@ pub struct Pal {
     pub fg: Hsla,
     /// 補助テキスト。
     pub sub: Hsla,
-    /// さらに弱いテキスト (プレースホルダ・単位)。
+    /// さらに弱いテキスト (説明・単位)。
     pub faint: Hsla,
+    /// オン・実行。明るいテーマでは白い文字が載る濃さまで落としてある。
     pub accent: Hsla,
     pub accent_soft: Hsla,
     /// アクセント上の文字。
@@ -209,19 +232,21 @@ pub struct Pal {
     pub danger: Hsla,
     pub ok: Hsla,
     pub warn: Hsla,
-    /// ガラス面の塗り (上 → 下)。
-    pub glass_top: Hsla,
-    pub glass_bot: Hsla,
-    /// ガラスを切ったときの不透明な面。
+    /// 窓のパネル (不透明)。アクセントの色相をわずかに帯びる。
     pub solid: Hsla,
-    /// 細い縁。
+    /// サイドバー / ポップアップ (壁紙の上に重ねる濃さ)。
+    pub side: Hsla,
+    pub sheet: Hsla,
+    /// 設定のグループ・タイル。
+    pub card: Hsla,
+    /// 細い縁 (ポップアップ・サイドバーの境)。
     pub edge: Hsla,
-    /// 上端の光。
-    pub rim: Hsla,
-    /// 操作部の面 (カードの上に載るもの)。
+    /// 操作部の面 (ボタン・欄・選択肢の溝)。
     pub ctrl: Hsla,
     pub ctrl_hover: Hsla,
-    /// トラック (スライダー・トグルのオフ)。
+    /// 選択中の板 (`ctrl` の溝の中で使う。`card` の上に直に置く行には `ctrl_hover`)。
+    pub raised: Hsla,
+    /// トラック (スライダー・進捗の空き)。
     pub track: Hsla,
     /// 区切り線。
     pub hair: Hsla,
@@ -234,76 +259,131 @@ pub struct Pal {
     pub key_edge: Hsla,
 }
 
+/// 今の配色。毎フレーム何百回も呼ばれるので、明暗かアクセントが変わったときだけ作り直す。
 pub fn pal() -> Pal {
-    let light = is_light();
-    let acc = ACCENTS[accent_index() as usize].1;
-    let accent = hex(acc, 1.);
+    thread_local! {
+        static NOW: std::cell::Cell<Option<(u8, Pal)>> = const { std::cell::Cell::new(None) };
+    }
+    let (light, i) = (is_light(), accent_index());
+    NOW.with(|c| match c.get() {
+        Some((k, p)) if k == i && p.light == light => p,
+        _ => {
+            let p = make(light, ACCENTS[i as usize].1);
+            c.set(Some((i, p)));
+            p
+        }
+    })
+}
+
+fn make(light: bool, acc: u32) -> Pal {
+    let raw = hex(acc, 1.);
+    let tint = |s: f32, l: f32| hsla(raw.h, s, l, 1.);
+    let white = |a: f32| hex(0xffffff, a);
+    let black = |a: f32| hex(0x000000, a);
     if light {
+        let solid = tint(0.20, 0.955);
+        // 白い文字が読める濃さになるまで落とす。
+        let mut accent = raw;
+        while contrast(accent, white(1.)) < 4.6 && accent.l > 0.1 {
+            accent.l -= 0.01;
+        }
         Pal {
             light,
-            fg: hex(0x0d1320, 0.94),
-            sub: hex(0x2a3348, 0.66),
-            faint: hex(0x2a3348, 0.42),
+            fg: hex(0x16161a, 1.),
+            sub: black(0.68),
+            faint: black(0.60),
             accent,
-            accent_soft: hex(acc, 0.16),
-            on_accent: hex(0xffffff, 1.),
-            danger: hex(0xe5484d, 1.),
-            ok: hex(0x1fae6d, 1.),
-            warn: hex(0xd9901a, 1.),
-            glass_top: hex(0xffffff, 0.62),
-            glass_bot: hex(0xf4f7fc, 0.44),
-            solid: hex(0xf7f9fc, 1.),
-            edge: hex(0xffffff, 0.75),
-            rim: hex(0xffffff, 0.95),
-            ctrl: hex(0xffffff, 0.55),
-            ctrl_hover: hex(0xffffff, 0.8),
-            track: hex(0x7d8aa5, 0.22),
-            hair: hex(0x1b2440, 0.08),
-            scrim: hex(0x1b2235, 0.18),
-            shadow: hex(0x1b2a4a, 0.16),
-            key: hex(0xffffff, 0.7),
-            key_edge: hex(0x8090b0, 0.28),
+            accent_soft: alpha(accent, 0.12),
+            on_accent: white(1.),
+            danger: hex(0xc42b1c, 1.),
+            ok: hex(0x12803c, 1.),
+            warn: hex(0x9a4a00, 1.),
+            solid,
+            side: alpha(solid, 0.68),
+            sheet: alpha(tint(0.24, 0.975), 0.94),
+            card: white(0.72),
+            edge: black(0.10),
+            ctrl: black(0.055),
+            ctrl_hover: black(0.095),
+            raised: white(1.),
+            track: black(0.12),
+            hair: black(0.075),
+            scrim: hex(0x1b2235, 0.28),
+            shadow: black(0.20),
+            key: white(0.95),
+            key_edge: black(0.13),
         }
     } else {
+        let solid = tint(0.14, 0.085);
         Pal {
             light,
-            fg: hex(0xf3f6ff, 0.95),
-            sub: hex(0xd8e0f5, 0.62),
-            faint: hex(0xd8e0f5, 0.38),
-            accent,
-            accent_soft: hex(acc, 0.2),
-            on_accent: hex(0x061018, 1.),
-            danger: hex(0xff6369, 1.),
-            ok: hex(0x3fe08f, 1.),
-            warn: hex(0xffc04d, 1.),
-            glass_top: hex(0x2a3550, 0.42),
-            glass_bot: hex(0x121a2c, 0.34),
-            solid: hex(0x111725, 1.),
-            edge: hex(0xffffff, 0.12),
-            rim: hex(0xffffff, 0.34),
-            ctrl: hex(0xffffff, 0.07),
-            ctrl_hover: hex(0xffffff, 0.12),
-            track: hex(0xffffff, 0.12),
-            hair: hex(0xffffff, 0.07),
-            scrim: hex(0x02040a, 0.45),
-            shadow: hex(0x000000, 0.42),
-            key: hex(0xffffff, 0.08),
-            key_edge: hex(0xffffff, 0.14),
+            fg: hex(0xf6f6f8, 1.),
+            sub: white(0.74),
+            faint: white(0.60),
+            accent: raw,
+            accent_soft: alpha(raw, 0.18),
+            on_accent: hex(0x101014, 1.),
+            danger: hex(0xff8a85, 1.),
+            ok: hex(0x4ade80, 1.),
+            warn: hex(0xfbbf24, 1.),
+            solid,
+            side: alpha(tint(0.18, 0.07), 0.74),
+            sheet: alpha(tint(0.14, 0.12), 0.95),
+            card: white(0.055),
+            edge: white(0.12),
+            ctrl: white(0.075),
+            ctrl_hover: white(0.13),
+            raised: white(0.19),
+            track: white(0.14),
+            hair: white(0.075),
+            scrim: hex(0x02040a, 0.5),
+            shadow: black(0.45),
+            key: white(0.10),
+            key_edge: white(0.10),
         }
     }
 }
 
-/// アクセントを少し明るく/暗くした派生色 (グラデーション用)。
-pub fn accent_grad() -> Background {
-    let p = pal();
-    let mut a2 = p.accent;
-    a2.h = (a2.h + 0.06) % 1.;
-    a2.l = (a2.l + 0.08).min(0.85);
-    linear_gradient(
-        135.,
-        linear_color_stop(a2, 0.),
-        linear_color_stop(p.accent, 1.),
-    )
+/// サイドバーの壁紙を、テーマの明るさへ寄せる下塗り (極端な壁紙でも文字を読めるようにする)。
+pub fn side_wash(light: bool) -> Hsla {
+    if light {
+        hex(0xffffff, 0.45)
+    } else {
+        hex(0x000000, 0.45)
+    }
+}
+
+/// `c` を不透明な `bg` に重ねた色。
+pub fn over(c: Hsla, bg: Hsla) -> Hsla {
+    let a = c.a;
+    alpha(mix(alpha(bg, 1.), alpha(c, 1.), a), 1.)
+}
+
+/// WCAG のコントラスト比 (どちらも不透明として扱う)。
+pub fn contrast(a: Hsla, b: Hsla) -> f32 {
+    let lum = |c: Hsla| {
+        let c: Rgba = c.into();
+        let f = |v: f32| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+    };
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// 塗りの上に載せる文字色 (白か黒の読めるほう)。
+pub fn ink_on(c: Hsla) -> Hsla {
+    let (w, k) = (hex(0xffffff, 1.), hex(0x101014, 1.));
+    if contrast(c, w) >= contrast(c, k) {
+        w
+    } else {
+        k
+    }
 }
 
 /// 2 色の線形補間。
@@ -322,4 +402,57 @@ pub fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
 
 pub fn alpha(c: Hsla, a: f32) -> Hsla {
     Hsla { a, ..c }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{contrast, hex, make, over, side_wash, ACCENTS};
+
+    /// どのアクセント・明暗でも、文字が実際に載る面の上で 4.5:1 を満たす。
+    #[test]
+    fn text_is_readable_everywhere() {
+        for light in [true, false] {
+            for (name, acc) in ACCENTS {
+                let p = make(light, *acc);
+                let card = over(p.card, p.solid);
+                let field = over(p.ctrl, card);
+                let raised = over(p.raised, field);
+                for (what, c) in [("fg", p.fg), ("sub", p.sub), ("faint", p.faint)] {
+                    for (on, bg) in [("panel", p.solid), ("card", card), ("field", field), ("raised", raised)] {
+                        // 選択中の板には本文色しか載せない。
+                        if on == "raised" && what != "fg" {
+                            continue;
+                        }
+                        let r = contrast(over(c, bg), bg);
+                        assert!(r >= 4.5, "{name} light={light} {what}/{on}: {r:.2}");
+                    }
+                }
+                for (what, c) in [("danger", p.danger), ("ok", p.ok), ("warn", p.warn)] {
+                    let r = contrast(c, card);
+                    assert!(r >= 4.5, "{name} light={light} {what}: {r:.2}");
+                }
+                let r = contrast(p.on_accent, p.accent);
+                assert!(r >= 4.5, "{name} light={light} on_accent: {r:.2}");
+                let r = contrast(p.accent, card);
+                assert!(r >= 3., "{name} light={light} accent: {r:.2}");
+            }
+        }
+    }
+
+    /// 壁紙が真っ白 / 真っ黒でも、サイドバーの文字が読める。
+    #[test]
+    fn any_wallpaper_stays_readable() {
+        for light in [true, false] {
+            for (name, acc) in ACCENTS {
+                let p = make(light, *acc);
+                for wall in [0xffffff, 0x000000, 0x808080] {
+                    let wall = hex(wall, 1.);
+                    // サイドバーは壁紙の明るさをテーマ側へ寄せてから重ねる (glass::Kind::Side)。
+                    let bg = over(p.side, over(side_wash(light), wall));
+                    let r = contrast(over(p.sub, bg), bg);
+                    assert!(r >= 4.5, "{name} light={light} side: {r:.2}");
+                }
+            }
+        }
+    }
 }

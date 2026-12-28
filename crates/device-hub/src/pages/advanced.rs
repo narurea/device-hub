@@ -110,7 +110,7 @@ impl Shell {
         };
 
         // ---- 一覧
-        let mut list = ui::body().pt(px(4.));
+        let mut list = ui::body();
         if ks.advanced.is_empty() {
             list = list.child(ui::faint("まだ設定されていません").py(px(10.)));
         }
@@ -138,12 +138,12 @@ impl Shell {
                     .child(
                         div()
                             .size(px(32.))
-                            .rounded(px(10.))
+                            .rounded(px(theme::R_CTRL))
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(p.accent_soft)
-                            .child(ui::icon(icon, 15., p.accent)),
+                            .bg(p.ctrl)
+                            .child(ui::icon(icon, 15., p.fg)),
                     )
                     .child(
                         div()
@@ -152,7 +152,7 @@ impl Shell {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(px(theme::T_HEAD))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(format!("{label}{other}")),
                             )
@@ -207,19 +207,10 @@ impl Shell {
                     .p(px(12.))
                     .flex()
                     .gap(px(10.))
-                    .rounded(px(16.))
+                    .rounded(px(theme::R_CARD))
                     .cursor_pointer()
-                    .border_1()
-                    .when(on, |d| {
-                        d.bg(p.accent_soft)
-                            .border_color(theme::alpha(p.accent, 0.55))
-                    })
-                    .when(!on, |d| {
-                        d.bg(p.ctrl)
-                            .border_color(p.hair)
-                            .hover(|s| s.bg(p.ctrl_hover))
-                    })
-                    .child(ui::icon(icon, 18., if on { p.accent } else { p.sub }))
+                    .map(|d| ui::pick(d, on, cx))
+                    .child(ui::icon(icon, 18., if on { p.fg } else { p.sub }))
                     .child(
                         div()
                             .flex_1()
@@ -229,13 +220,13 @@ impl Shell {
                             .gap(px(3.))
                             .child(
                                 div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::BOLD)
+                                    .text_size(px(theme::T_HEAD))
+                                    .font_weight(FontWeight::SEMIBOLD)
                                     .child(name),
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(px(theme::T_SMALL))
                                     .line_height(px(15.))
                                     .text_color(p.sub)
                                     .child(desc),
@@ -255,7 +246,7 @@ impl Shell {
             );
         }
         let new_card = ui::card_titled("新しく設定する", "plus", None)
-            .child(ui::body().pt(px(8.)).pb(px(16.)).child(kinds));
+            .child(ui::body().pt(px(14.)).pb(px(14.)).child(kinds));
 
         let mut col = div()
             .flex()
@@ -401,8 +392,8 @@ impl Shell {
         .child(
             ui::body()
                 .gap(px(12.))
-                .pt(px(4.))
-                .pb(px(16.))
+                .pt(px(6.))
+                .pb(px(14.))
                 .child(ui::faint(desc))
                 .child(view)
                 .child(params)
@@ -505,12 +496,12 @@ impl Shell {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(10.))
+                                .rounded(px(theme::R_CTRL))
                                 .cursor_pointer()
                                 .bg(theme::alpha(c, 0.12))
                                 .border_1()
                                 .border_color(theme::alpha(c, 0.4))
-                                .text_size(px(12.))
+                                .text_size(px(theme::T_SMALL))
                                 .text_color(c)
                                 .child(label)
                                 .on_click(cx.listener(move |this, _, _, cx| {

@@ -20,20 +20,20 @@ impl Shell {
         let did = s.id.clone();
 
         // ---- 情報
+        let first = std::cell::Cell::new(true);
         let kv = |k: &str, v: String| {
             div()
                 .flex()
                 .py(px(7.))
-                .border_t_1()
-                .border_color(p.hair)
+                .when(!first.replace(false), |d| d.border_t_1().border_color(p.hair))
                 .child(
                     div()
                         .w(px(150.))
-                        .text_size(px(12.5))
+                        .text_size(px(theme::T_HEAD))
                         .text_color(p.sub)
                         .child(k.to_string()),
                 )
-                .child(div().flex_1().text_size(px(12.5)).text_color(p.fg).child(v))
+                .child(div().flex_1().text_size(px(theme::T_HEAD)).text_color(p.fg).child(v))
         };
         let info_card = ui::card_titled("デバイス情報", "info", None).child(
             ui::body()
@@ -85,7 +85,7 @@ impl Shell {
                 .pb(px(14.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(px(theme::T_HEAD))
                         .text_color(p.fg)
                         .pb(px(6.))
                         .child(line),
@@ -146,17 +146,17 @@ impl Shell {
                         .child(
                             div()
                                 .size(px(28.))
-                                .rounded(px(9.))
+                                .rounded(px(theme::R_CTRL))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .bg(if active { p.accent } else { p.ctrl })
-                                .text_size(px(11.))
+                                .text_size(px(theme::T_SMALL))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(if active { p.on_accent } else { p.sub })
                                 .child(format!("P{}", i + 1)),
                         )
-                        .child(div().flex_1().text_size(px(13.)).child(shown.clone()))
+                        .child(div().flex_1().text_size(px(theme::T_HEAD)).child(shown.clone()))
                         .when(active, |d| d.child(ui::chip("使用中", p.ok)));
                     if !active {
                         row = row.child(ui::button(
@@ -212,7 +212,7 @@ impl Shell {
         let name = info.name.clone();
         let backup = ui::card_titled("バックアップ", "hard-drive-download", None).child(
             ui::body()
-                .pb(px(12.))
+                .pb(px(8.))
                 .child(ui::row_first(
                     "設定を書き出す",
                     Some("現在の全設定を JSON ファイルに保存"),
@@ -353,7 +353,7 @@ impl Shell {
     fn presets_card(&mut self, model: &str, cx: &mut Context<Self>) -> AnyElement {
         let p = theme::pal();
         let list = crate::presets::list(model);
-        let mut body = ui::body().pb(px(12.));
+        let mut body = ui::body().pb(px(8.));
         if list.is_empty() {
             body = body.child(ui::faint("まだありません。ゲームごとの設定などを保存しておくと、ワンクリックで切り替えられます。").py(px(8.)));
         } else {
@@ -370,7 +370,7 @@ impl Shell {
                     .py(px(7.))
                     .when(i > 0, |d| d.border_t_1().border_color(p.hair))
                     .child(ui::icon("bookmark", 15., p.accent))
-                    .child(div().flex_1().text_size(px(13.)).child(pr.name.clone()))
+                    .child(div().flex_1().text_size(px(theme::T_HEAD)).child(pr.name.clone()))
                     .child(ui::button(
                         format!("pre-apply-{i}"),
                         "適用",

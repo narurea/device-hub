@@ -94,7 +94,6 @@ fn chips_row_impl(
     cx: &mut Context<Shell>,
     on: Rc<dyn Fn(&mut Shell, usize, &mut Context<Shell>)>,
 ) -> Div {
-    let p = theme::pal();
     let mut row = div().flex().flex_wrap().gap(px(6.));
     for (i, label) in items.iter().enumerate() {
         let on_i = is_sel(i);
@@ -104,23 +103,10 @@ fn chips_row_impl(
                 .id(ElementId::Name(format!("{id_prefix}-{i}").into()))
                 .px(px(10.))
                 .py(px(5.))
-                .rounded(px(8.))
+                .rounded(px(theme::R_IN))
                 .cursor_pointer()
-                .text_size(px(12.))
-                .font_weight(if on_i {
-                    FontWeight::SEMIBOLD
-                } else {
-                    FontWeight::NORMAL
-                })
-                .text_color(if on_i { p.on_accent } else { p.sub })
-                .bg(if on_i {
-                    theme::accent_grad()
-                } else {
-                    theme::alpha(p.faint, 0.08).into()
-                })
-                .border_1()
-                .border_color(if on_i { p.accent } else { p.hair })
-                .hover(|s| s.bg(theme::alpha(p.faint, 0.16)))
+                .text_size(px(theme::T_SMALL))
+                .map(|d| ui::pick(d, on_i, cx))
                 .child(label.clone())
                 .on_click(cx.listener(move |this, _, _, cx| on2(this, i, cx))),
         );
@@ -245,7 +231,7 @@ impl Shell {
         if self.prefs.profiles.is_empty() {
             prof_body = prof_body.child(ui::faint(
                 "プロファイルはまだありません。下のフォームで作成するか、デバイス画面で「録画」を開始してください。",
-            ));
+            ).py(px(10.)));
         }
         for (i, prof) in self.prefs.profiles.clone().iter().enumerate() {
             let dev_name = prof
@@ -487,15 +473,15 @@ impl Shell {
         page = page.child(ui::card_titled("設定プロファイル", "layers", None).child(prof_body));
 
         // ================= プロセス監視 =================
-        let mut rule_body = ui::body().child(ui::row(
+        let mut rule_body = ui::body().child(ui::row_first(
             "現在の前面アプリ",
             Some("exe 名の部分一致 · 複数一致は下のルールが優先 · 前面が安定してから切替 (~2 秒)"),
-            div().child(ui::chip(fg_now.clone(), p.accent)),
+            div().child(ui::chip(fg_now.clone(), p.sub)),
         ));
         if self.prefs.proc_rules.is_empty() {
             rule_body = rule_body.child(ui::faint(
                 "ルールはまだありません。ゲーム等の exe 名を登録すると、そのアプリが前面の間だけプロファイルを自動適用します。",
-            ));
+            ).pb(px(10.)));
         }
         for (i, rule) in self.prefs.proc_rules.clone().iter().enumerate() {
             let active = self.proc_rule_active(i);
@@ -864,6 +850,9 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap(px(theme::PAGE_GAP))
+                    .w_full()
+                    .max_w(px(theme::PAGE_MAX))
+                    .mx_auto()
                     .p(px(theme::PAGE_PAD))
                     .pt(px(theme::PAGE_TOP))
                     .pb(px(theme::PAGE_BOT))

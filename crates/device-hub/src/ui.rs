@@ -1,9 +1,10 @@
 //! 部品 (カード・行・トグル・スライダー・セグメント・ドロップダウン・ボタン…)。
 //!
 //! 部品はすべて `Shell` を相手にしたリスナーを作るので `cx: &mut Context<Shell>` を取る。
+//! 見た目の約束は theme.rs の先頭: アクセント = オン / 実行、明るい板 = 選択中 (`pick`)。
 
 use crate::app::{CbF, PopItem, Shell};
-use crate::{glass, motion, theme};
+use crate::{motion, theme};
 use gpui_kit::component::input::InputState;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -22,9 +23,9 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Svg {
 pub fn title(text: impl Into<SharedString>) -> Div {
     let p = theme::pal();
     div()
-        .text_size(px(28.))
-        .line_height(px(34.))
-        .font_weight(FontWeight::BOLD)
+        .text_size(px(theme::T_TITLE))
+        .line_height(px(32.))
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.fg)
         .child(text.into())
 }
@@ -32,17 +33,17 @@ pub fn title(text: impl Into<SharedString>) -> Div {
 pub fn section_label(text: &str) -> Div {
     let p = theme::pal();
     div()
-        .text_size(px(11.))
+        .text_size(px(theme::T_SMALL))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(p.faint)
+        .text_color(p.sub)
         .child(text.to_string())
 }
 
 pub fn sub(text: impl Into<SharedString>) -> Div {
     let p = theme::pal();
     div()
-        .text_size(px(12.))
-        .line_height(px(17.))
+        .text_size(px(theme::T_HEAD))
+        .line_height(px(19.))
         .text_color(p.sub)
         .child(text.into())
 }
@@ -50,8 +51,8 @@ pub fn sub(text: impl Into<SharedString>) -> Div {
 pub fn faint(text: impl Into<SharedString>) -> Div {
     let p = theme::pal();
     div()
-        .text_size(px(11.5))
-        .line_height(px(16.))
+        .text_size(px(theme::T_SMALL))
+        .line_height(px(17.))
         .text_color(p.faint)
         .child(text.into())
 }
@@ -63,55 +64,37 @@ pub fn big_number(text: impl Into<SharedString>, size: f32) -> Div {
         .font(theme::display_font())
         .text_size(px(size))
         .line_height(px(size * 1.05))
-        .font_weight(FontWeight::BOLD)
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.fg)
         .child(text.into())
 }
 
 // ====================================================================== 面
 
-/// ガラスのカード。子を足して使う。
+/// 単独のカード (見出し無し)。子を足して使う。
 pub fn card() -> Div {
-    let p = theme::pal();
     div()
         .relative()
         .rounded(px(theme::R_CARD))
-        .shadow(vec![BoxShadow {
-            color: theme::alpha(p.shadow, p.shadow.a * 0.8),
-            offset: point(px(0.), px(10.)),
-            blur_radius: px(32.),
-            spread_radius: px(-12.),
-            inset: false,
-        }])
-        .child(glass::surface(glass::Kind::Panel, theme::R_CARD))
+        .bg(theme::pal().card)
 }
 
-/// 見出し付きカード。`body` に行を足す。
+/// 見出し + グループ。見出しは面の外に小さく置き、`body` (塗りのある面) に行を足す。
 pub fn card_titled(title: &str, icon_name: &str, trailing: Option<AnyElement>) -> Div {
     let p = theme::pal();
-    card().child(
+    div().relative().flex().flex_col().gap(px(6.)).child(
         div()
             .relative()
             .flex()
             .items_center()
-            .gap(px(9.))
-            .px(px(18.))
-            .pt(px(16.))
-            .pb(px(6.))
-            .child(
-                div()
-                    .size(px(26.))
-                    .rounded(px(8.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(p.accent_soft)
-                    .child(icon(icon_name, 14., p.accent)),
-            )
+            .gap(px(8.))
+            .min_h(px(30.))
+            .px(px(4.))
+            .child(icon(icon_name, 15., p.sub))
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(14.))
+                    .text_size(px(theme::T_HEAD))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.fg)
                     .child(title.to_string()),
@@ -120,20 +103,26 @@ pub fn card_titled(title: &str, icon_name: &str, trailing: Option<AnyElement>) -
     )
 }
 
-/// カードの中身の器 (左右の余白)。
+/// 見出しの下の面 (左右の余白つき)。
 pub fn body() -> Div {
-    div().relative().flex().flex_col().px(px(18.)).pb(px(12.))
+    card().flex().flex_col().px(px(16.)).py(px(4.))
 }
 
 /// 設定の 1 行。
 pub fn row(label: &str, help: Option<&str>, control: impl IntoElement) -> Div {
+    row_with(label, help.map(|h| faint(h.to_string())), control)
+}
+
+/// 説明の部分を自前で作る行。
+pub fn row_with(label: &str, help: Option<Div>, control: impl IntoElement) -> Div {
     let p = theme::pal();
     div()
         .relative()
         .flex()
         .items_center()
         .gap(px(16.))
-        .py(px(11.))
+        .min_h(px(46.))
+        .py(px(7.))
         .border_t_1()
         .border_color(p.hair)
         .child(
@@ -142,14 +131,14 @@ pub fn row(label: &str, help: Option<&str>, control: impl IntoElement) -> Div {
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(px(1.))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(px(theme::T_BODY))
                         .text_color(p.fg)
                         .child(label.to_string()),
                 )
-                .when_some(help, |d, h| d.child(faint(h.to_string()))),
+                .children(help),
         )
         .child(div().flex_none().flex().items_center().child(control))
 }
@@ -166,10 +155,8 @@ pub fn chip(text: impl Into<SharedString>, color: Hsla) -> Div {
         .flex()
         .items_center()
         .rounded(px(10.))
-        .bg(theme::alpha(color, 0.16))
-        .border_1()
-        .border_color(theme::alpha(color, 0.3))
-        .text_size(px(11.))
+        .bg(theme::alpha(color, 0.15))
+        .text_size(px(theme::T_SMALL))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(color)
         .child(text.into())
@@ -177,18 +164,73 @@ pub fn chip(text: impl Into<SharedString>, color: Hsla) -> Div {
 
 pub fn sync_dot(pending: bool) -> Div {
     let p = theme::pal();
-    let c = if pending { p.warn } else { p.ok };
     div()
         .size(px(7.))
-        .rounded(px(4.))
-        .bg(c)
-        .shadow(vec![BoxShadow {
-            color: theme::alpha(c, 0.7),
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(6.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .rounded(px(3.5))
+        .bg(if pending { p.warn } else { p.ok })
+}
+
+/// いくつかから 1 つ選ぶ項目の見た目。選択中は明るい板 (アクセントは「オン」専用)。
+pub fn pick(d: Stateful<Div>, on: bool, cx: &Context<Shell>) -> Stateful<Div> {
+    let p = theme::pal();
+    let d = if on {
+        d.bg(p.raised)
+            .text_color(p.fg)
+            .font_weight(FontWeight::SEMIBOLD)
+            .shadow(lift())
+    } else {
+        d.bg(p.ctrl)
+            .text_color(p.sub)
+            .hover(|s| s.bg(p.ctrl_hover))
+    };
+    keyable(d, cx)
+}
+
+thread_local! {
+    static BEHIND_MODAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// いま組み立てているのがダイアログの後ろの画面か (`Shell::render` が立てる)。
+pub fn set_behind_modal(on: bool) {
+    BEHIND_MODAL.with(|b| b.set(on));
+}
+
+/// Tab で移動し Enter / Space で押せるようにする。枠が出るのはキーボードで動かしたときだけ。
+///
+/// マウスで押したときはフォーカスを `Shell` に戻す — キー入力テストやショートカットが
+/// 「本文にフォーカスがある」ことを前提にしているため。
+pub fn keyable(d: Stateful<Div>, cx: &Context<Shell>) -> Stateful<Div> {
+    if BEHIND_MODAL.with(|b| b.get()) {
+        return d;
+    }
+    d.tab_index(0)
+        .focus_visible(|s| {
+            s.shadow(vec![BoxShadow {
+                color: theme::pal().accent,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(2.),
+                inset: true,
+            }])
+        })
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, w, cx| {
+                w.focus(&this.focus, cx);
+                w.prevent_default();
+            }),
+        )
+}
+
+/// 選択中の板の、ごく浅い影。
+fn lift() -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: theme::hex(0x000000, if theme::is_light() { 0.16 } else { 0.25 }),
+        offset: point(px(0.), px(1.)),
+        blur_radius: px(3.),
+        spread_radius: px(0.),
+        inset: false,
+    }]
 }
 
 pub fn battery_pill(pct: u8, charging: bool) -> Div {
@@ -211,7 +253,7 @@ pub fn battery_pill(pct: u8, charging: bool) -> Div {
         .flex()
         .items_center()
         .gap(px(4.))
-        .text_size(px(11.))
+        .text_size(px(theme::T_SMALL))
         .text_color(if charging { p.ok } else { p.sub })
         .child(icon(ic, 14., c))
         .child(if charging {
@@ -233,13 +275,6 @@ pub fn swatch(c: Hsla, size: f32, selected: bool) -> Div {
         } else {
             theme::alpha(p.fg, 0.12)
         })
-        .shadow(vec![BoxShadow {
-            color: theme::alpha(c, 0.45),
-            offset: point(px(0.), px(2.)),
-            blur_radius: px(8.),
-            spread_radius: px(-2.),
-            inset: false,
-        }])
 }
 
 pub fn empty_state(icon_name: &str, title_text: &str, body_text: &str) -> Div {
@@ -253,13 +288,11 @@ pub fn empty_state(icon_name: &str, title_text: &str, body_text: &str) -> Div {
         .child(
             div()
                 .size(px(56.))
-                .rounded(px(18.))
+                .rounded(px(theme::R_CARD))
                 .flex()
                 .items_center()
                 .justify_center()
                 .bg(p.ctrl)
-                .border_1()
-                .border_color(p.hair)
                 .child(icon(icon_name, 26., p.sub)),
         )
         .child(
@@ -272,7 +305,7 @@ pub fn empty_state(icon_name: &str, title_text: &str, body_text: &str) -> Div {
             div()
                 .max_w(px(420.))
                 .text_center()
-                .text_size(px(12.5))
+                .text_size(px(theme::T_HEAD))
                 .text_color(p.sub)
                 .child(body_text.to_string()),
         )
@@ -298,57 +331,33 @@ pub fn button(
 ) -> Stateful<Div> {
     let p = theme::pal();
     let id: SharedString = id.into();
-    let (fg, bg): (Hsla, Option<Background>) = match style {
-        Btn::Primary => (p.on_accent, Some(theme::accent_grad())),
-        Btn::Danger => (p.danger, Some(theme::alpha(p.danger, 0.12).into())),
-        Btn::Glass => (p.fg, None),
-        Btn::Ghost => (p.sub, None),
+    let (fg, bg, hot) = match style {
+        Btn::Primary => (p.on_accent, p.accent, theme::alpha(p.accent, 0.88)),
+        Btn::Danger => (
+            p.danger,
+            theme::alpha(p.danger, 0.12),
+            theme::alpha(p.danger, 0.2),
+        ),
+        Btn::Glass => (p.fg, p.ctrl, p.ctrl_hover),
+        Btn::Ghost => (p.sub, theme::alpha(p.ctrl, 0.), p.ctrl),
     };
-    let mut d = div()
-        .id(id.clone())
+    let d = keyable(div().id(id), cx)
         .relative()
-        .h(px(34.))
-        .px(px(14.))
+        .h(px(32.))
+        .px(px(13.))
         .flex()
         .items_center()
         .justify_center()
         .gap(px(7.))
         .rounded(px(theme::R_CTRL))
         .cursor_pointer()
-        .text_size(px(13.))
+        .text_size(px(theme::T_HEAD))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(fg);
-    match style {
-        Btn::Glass => {
-            d = d.child(glass::surface_hover(
-                glass::Kind::Frost,
-                theme::R_CTRL,
-                id.to_string(),
-            ));
-        }
-        Btn::Ghost => {
-            d = d.hover(|s| s.bg(p.ctrl));
-        }
-        Btn::Primary => {
-            d = d
-                .when_some(bg, |d, b| d.bg(b))
-                .shadow(vec![BoxShadow {
-                    color: theme::alpha(p.accent, 0.4),
-                    offset: point(px(0.), px(6.)),
-                    blur_radius: px(16.),
-                    spread_radius: px(-6.),
-                    inset: false,
-                }])
-                .hover(|s| s.opacity(0.92));
-        }
-        Btn::Danger => {
-            d = d
-                .when_some(bg, |d, b| d.bg(b))
-                .border_1()
-                .border_color(theme::alpha(p.danger, 0.3))
-                .hover(|s| s.bg(theme::alpha(p.danger, 0.2)));
-        }
-    }
+        .whitespace_nowrap()
+        .text_color(fg)
+        .bg(bg)
+        .hover(move |s| s.bg(hot))
+        .active(|s| s.opacity(0.75));
     d.when_some(icon_name, |d, n| {
         d.child(div().relative().child(icon(n, 15., fg)))
     })
@@ -358,7 +367,7 @@ pub fn button(
     .on_click(cx.listener(move |this, _, w, cx| on(this, w, cx)))
 }
 
-/// 丸いアイコンボタン。
+/// アイコンだけのボタン。
 pub fn icon_button(
     id: impl Into<SharedString>,
     icon_name: &str,
@@ -366,10 +375,9 @@ pub fn icon_button(
     on: impl Fn(&mut Shell, &mut Window, &mut Context<Shell>) + 'static,
 ) -> Stateful<Div> {
     let p = theme::pal();
-    div()
-        .id(id.into())
-        .size(px(30.))
-        .rounded(px(10.))
+    keyable(div().id(id.into()), cx)
+        .size(px(32.))
+        .rounded(px(theme::R_CTRL))
         .flex()
         .items_center()
         .justify_center()
@@ -381,6 +389,7 @@ pub fn icon_button(
 
 // ====================================================================== トグル
 
+/// スイッチ (Windows 11 と同じ形)。オフは輪郭だけ、オンはアクセントで塗る。
 pub fn toggle(
     id: impl Into<SharedString>,
     on: bool,
@@ -391,54 +400,45 @@ pub fn toggle(
     let id: SharedString = id.into();
     let k = motion::ease(&format!("tg:{id}"), on);
     let pressed_key = format!("tgp:{id}");
-    let pressed = motion::is_down() && motion::hovered(&pressed_key);
-    let squash = motion::ease(&format!("tgs:{id}"), pressed);
-    let (w, h) = (46., 28.);
-    let knob = 22. + squash * 6.;
-    let x = 3. + k * (w - 6. - knob);
-    let track = theme::mix(p.track, p.accent, k);
-    div()
-        .id(id.clone())
+    // 乗せると少し膨らみ、押すと横に伸びる。
+    let hov = motion::hovered(&pressed_key);
+    let grow = motion::ease(&format!("tgh:{id}"), hov);
+    let squash = motion::ease(&format!("tgs:{id}"), hov && motion::is_down());
+    let (w, h) = (42., 22.);
+    let dia = 12. + grow * 2.;
+    let knob = dia + squash * 4.;
+    let edge = (h - dia) / 2.;
+    let x = edge + k * (w - edge * 2. - knob);
+    keyable(div().id(id), cx)
         .relative()
         .w(px(w))
         .h(px(h))
         .flex_none()
         .rounded(px(h / 2.))
-        .bg(track)
+        .bg(theme::mix(p.ctrl, p.accent, k))
         .cursor_pointer()
         .child(motion::track(pressed_key))
         .child(
             div()
                 .absolute()
-                .top(px(3.))
+                .inset_0()
+                .rounded(px(h / 2.))
+                .border_1()
+                .border_color(theme::mix(p.faint, p.accent, k)),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px(edge))
                 .left(px(x))
                 .w(px(knob))
-                .h(px(22.))
-                .rounded(px(11.))
-                .bg(theme::hex(0xffffff, 1. - squash * 0.75))
-                .shadow(vec![BoxShadow {
-                    color: theme::hex(0x000000, 0.25),
-                    offset: point(px(0.), px(2.)),
-                    blur_radius: px(6.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
-                .when(squash > 0.05, |d| {
-                    d.child(
-                        canvas(
-                            |b, _, _| b,
-                            |_, b, w, _| {
-                                let r = f32::from(b.size.height) / 2.;
-                                glass::bubble(b, r, w)
-                            },
-                        )
-                        .absolute()
-                        .inset_0(),
-                    )
-                }),
+                .h(px(dia))
+                .rounded(px(dia / 2.))
+                .bg(theme::mix(p.sub, p.on_accent, k)),
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             f(this, !on, cx);
+            cx.stop_propagation();
             cx.notify();
         }))
 }
@@ -496,72 +496,59 @@ pub fn slider_curve(
         let v = quantize(min + t.powf(gamma) * (max - min), min, max, step);
         f(this, v, cx);
     });
-    let thumb_w = 22. + grow * 10.;
     let rk = rect_key.clone();
+    // 太いピル。塗りの右端に細い取っ手があり、つかむ場所が分かる。
+    let (h, r) = (20., 10.);
     div()
         .id(SharedString::from(format!("slider-{id}")))
         .relative()
         .h(px(30.))
         .flex_1()
-        .min_w(px(120.))
+        .min_w(px(110.))
         .cursor_pointer()
         .child(motion::track(format!("slh:{id}")))
-        // トラック
         .child(
             div()
                 .absolute()
-                .left(px(11.))
-                .right(px(11.))
-                .top(px(12.))
-                .h(px(6.))
-                .rounded(px(3.))
+                .left_0()
+                .right_0()
+                .top(px(5.))
+                .h(px(h))
+                .rounded(px(r))
                 .bg(p.track)
-                .child(motion::track(rect_key))
                 .child(
+                    // 値 0..1 が対応する範囲 (両端の丸みを除く)。ドラッグもこの矩形で測る。
                     div()
                         .absolute()
-                        .left_0()
+                        .left(px(r))
+                        .right(px(r))
                         .top_0()
                         .h_full()
-                        .w(relative(ts))
-                        .rounded(px(3.))
-                        .bg(linear_gradient(
-                            90.,
-                            linear_color_stop(theme::alpha(accent, 0.55), 0.),
-                            linear_color_stop(accent, 1.),
-                        )),
-                )
-                // つまみ
-                .child(
-                    div()
-                        .absolute()
-                        .left(relative(ts))
-                        .top(px(-8. - grow * 2.))
-                        .ml(px(-thumb_w / 2.))
-                        .w(px(thumb_w))
-                        .h(px(22. + grow * 4.))
-                        .rounded(px(13.))
-                        .bg(theme::hex(0xffffff, 1. - grow * 0.8))
-                        .shadow(vec![BoxShadow {
-                            color: theme::hex(0x000000, 0.28),
-                            offset: point(px(0.), px(2.)),
-                            blur_radius: px(7.),
-                            spread_radius: px(0.),
-                            inset: false,
-                        }])
-                        .when(grow > 0.05, |d| {
-                            d.child(
-                                canvas(
-                                    |b, _, _| b,
-                                    |_, b, w, _| {
-                                        let r = f32::from(b.size.height) / 2.;
-                                        glass::bubble(b, r, w)
-                                    },
-                                )
+                        .child(motion::track(rect_key))
+                        .child(
+                            // 左右に丸みぶんはみ出させ、取っ手の右側まで 1 枚で塗る。
+                            div().absolute().left_0().top_0().h_full().w(relative(ts)).child(
+                                div()
+                                    .absolute()
+                                    .left(px(-r))
+                                    .right(px(-r))
+                                    .top_0()
+                                    .h_full()
+                                    .rounded(px(r))
+                                    .bg(accent),
+                            ),
+                        )
+                        .child(
+                            div()
                                 .absolute()
-                                .inset_0(),
-                            )
-                        }),
+                                .left(relative(ts))
+                                .ml(px(-1.5))
+                                .top(px(5. - grow * 2.))
+                                .w(px(3.))
+                                .h(px(h - 10. + grow * 4.))
+                                .rounded(px(1.5))
+                                .bg(theme::ink_on(accent)),
+                        ),
                 ),
         )
         .on_mouse_down(
@@ -596,7 +583,7 @@ pub fn slider_value(
                 .w(px(62.))
                 .flex()
                 .justify_end()
-                .text_size(px(13.))
+                .text_size(px(theme::T_HEAD))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.fg)
                 .child(fmt_num(value, step, unit)),
@@ -619,11 +606,11 @@ pub fn slider_value_edit(
         .flex()
         .items_center()
         .gap(px(10.))
-        .w(px(330.))
+        .w(px(280.))
         .child(slider(id, value, min, max, step, None, cx, f))
         .child(
             div()
-                .w(px(94.))
+                .w(px(84.))
                 .child(gpui_kit::component::input::Input::new(input)),
         )
 }
@@ -643,6 +630,13 @@ pub fn fmt_num(v: f32, step: f32, unit: &str) -> String {
 
 // ====================================================================== セグメント
 
+/// 選択肢を 1 本に並べたときに文字が欠けない幅の見積もり (px)。`pad` は 1 つあたりの余白。
+pub fn seg_width(labels: &[String], pad: f32) -> f32 {
+    let w = |s: &String| s.chars().map(|c| if c.is_ascii() { 8. } else { 13. }).sum::<f32>();
+    let widest = labels.iter().map(w).fold(0., f32::max);
+    labels.len() as f32 * (widest + pad) + 6.
+}
+
 pub fn segmented(
     id: &str,
     options: &[String],
@@ -652,19 +646,19 @@ pub fn segmented(
 ) -> Div {
     let p = theme::pal();
     let n = options.len().max(1);
-    let x = motion::spring_with(&format!("seg:{id}"), selected as f32, 22.);
+    let x = motion::spring_with(&format!("seg:{id}"), selected.min(n - 1) as f32, 22.);
     let f = Rc::new(f);
     let mut row = div()
         .relative()
         .flex()
         .flex_row()
         .p(px(3.))
-        .rounded(px(12.))
-        .bg(p.ctrl)
-        .border_1()
-        .border_color(p.hair);
+        .min_w(px(seg_width(options, 20.)))
+        .rounded(px(theme::R_CTRL))
+        .bg(p.ctrl);
     // 動く選択面。
-    row = row.child(
+    row = row.when(selected < n, |row| {
+        row.child(
         div()
             .absolute()
             .top(px(3.))
@@ -678,29 +672,18 @@ pub fn segmented(
                     .bottom_0()
                     .left(relative(x / n as f32))
                     .w(relative(1. / n as f32))
-                    .rounded(px(9.))
-                    .bg(if p.light {
-                        theme::hex(0xffffff, 0.95)
-                    } else {
-                        theme::hex(0xffffff, 0.16)
-                    })
-                    .border_1()
-                    .border_color(p.edge)
-                    .shadow(vec![BoxShadow {
-                        color: theme::hex(0x000000, if p.light { 0.12 } else { 0.3 }),
-                        offset: point(px(0.), px(2.)),
-                        blur_radius: px(8.),
-                        spread_radius: px(-2.),
-                        inset: false,
-                    }]),
+                    .rounded(px(theme::R_IN))
+                    .bg(p.raised)
+                    .shadow(lift()),
             ),
-    );
+    )
+    });
     for (i, o) in options.iter().enumerate() {
         let f = f.clone();
         let on = i == selected;
         row = row.child(
-            div()
-                .id(SharedString::from(format!("seg-{id}-{i}")))
+            keyable(div().id(SharedString::from(format!("seg-{id}-{i}"))), cx)
+                .rounded(px(theme::R_IN))
                 .relative()
                 .flex_1()
                 .h(px(28.))
@@ -709,7 +692,7 @@ pub fn segmented(
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .text_size(px(12.5))
+                .text_size(px(theme::T_HEAD))
                 .font_weight(if on {
                     FontWeight::SEMIBOLD
                 } else {
@@ -741,8 +724,7 @@ pub fn select(
     let anchor = format!("sel:{id}");
     let a2 = anchor.clone();
     let f = Rc::new(f);
-    div()
-        .id(SharedString::from(format!("select-{id}")))
+    keyable(div().id(SharedString::from(format!("select-{id}"))), cx)
         .relative()
         .h(px(32.))
         .w(px(width))
@@ -750,20 +732,17 @@ pub fn select(
         .flex()
         .items_center()
         .gap(px(8.))
-        .rounded(px(10.))
+        .rounded(px(theme::R_CTRL))
         .cursor_pointer()
         .child(motion::track(anchor))
-        .child(glass::surface_hover(
-            glass::Kind::Frost,
-            10.,
-            format!("sel:{id}"),
-        ))
+        .bg(p.ctrl)
+        .hover(|s| s.bg(p.ctrl_hover))
         .child(
             div()
                 .relative()
                 .flex_1()
                 .min_w_0()
-                .text_size(px(13.))
+                .text_size(px(theme::T_HEAD))
                 .text_color(p.fg)
                 .whitespace_nowrap()
                 .overflow_hidden()
@@ -773,15 +752,16 @@ pub fn select(
         .child(
             div()
                 .relative()
-                .child(icon("chevrons-up-down", 13., p.faint)),
+                .child(icon("chevrons-up-down", 13., p.sub)),
         )
-        .on_click(cx.listener(move |this, _, _, cx| {
+        .on_click(cx.listener(move |this, _, w, cx| {
             let f = f.clone();
             this.open_popup(
                 &a2,
                 items.clone(),
                 width,
                 Rc::new(move |s, i, w, cx| f(s, i, w, cx)),
+                w,
                 cx,
             );
         }))
@@ -802,10 +782,9 @@ pub fn stepper(
     let f = Rc::new(f);
     let f2 = f.clone();
     let btn = |sid: String, ic: &str, enabled: bool| {
-        div()
-            .id(SharedString::from(sid))
+        keyable(div().id(SharedString::from(sid)), cx)
             .size(px(28.))
-            .rounded(px(9.))
+            .rounded(px(theme::R_IN))
             .flex()
             .items_center()
             .justify_center()
@@ -818,10 +797,8 @@ pub fn stepper(
         .items_center()
         .gap(px(2.))
         .p(px(2.))
-        .rounded(px(11.))
+        .rounded(px(theme::R_CTRL))
         .bg(p.ctrl)
-        .border_1()
-        .border_color(p.hair)
         .child(
             btn(format!("st-{id}-m"), "minus", value > min).on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -837,7 +814,7 @@ pub fn stepper(
                 .min_w(px(48.))
                 .flex()
                 .justify_center()
-                .text_size(px(13.))
+                .text_size(px(theme::T_HEAD))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(format!("{value}{unit}")),
         )
@@ -865,10 +842,9 @@ pub fn stepper_custom(
 ) -> Div {
     let p = theme::pal();
     let btn = |sid: String, ic: &str, enabled: bool| {
-        div()
-            .id(SharedString::from(sid))
-            .size(px(26.))
-            .rounded(px(8.))
+        keyable(div().id(SharedString::from(sid)), cx)
+            .size(px(28.))
+            .rounded(px(theme::R_IN))
             .flex()
             .items_center()
             .justify_center()
@@ -881,10 +857,8 @@ pub fn stepper_custom(
         .items_center()
         .gap(px(2.))
         .p(px(2.))
-        .rounded(px(10.))
+        .rounded(px(theme::R_CTRL))
         .bg(p.ctrl)
-        .border_1()
-        .border_color(p.hair)
         .child(
             btn(format!("sc-{id}-m"), "minus", can_dec).on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -916,7 +890,7 @@ pub fn stepper_custom(
         )
 }
 
-// ====================================================================== 浮いたタブバー
+// ====================================================================== タブバー
 
 pub fn tab_bar(
     id: &str,
@@ -929,6 +903,9 @@ pub fn tab_bar(
     let f = Rc::new(f);
     // 各タブの位置を記録し、選択面をばねで動かす。
     let cont = format!("tabs:{id}");
+    // 狭い窓でタブが多いときは詰めて、右端まで見えるようにする。
+    let tight = tabs.len() > 6 && motion::rect("root-size").is_some_and(|r| r[2] < 1200.);
+    let (pad, gap) = if tight { (8., 5.) } else { (14., 7.) };
     let sel_rect = motion::rect(&format!("tab:{id}:{selected}"));
     let base = motion::rect(&cont);
     let (tx, tw) = match (sel_rect, base) {
@@ -941,64 +918,43 @@ pub fn tab_bar(
         .relative()
         .flex()
         .flex_row()
-        .p(px(5.))
-        .gap(px(2.))
-        .rounded(px(18.))
-        .shadow(vec![BoxShadow {
-            color: theme::alpha(p.shadow, p.shadow.a * 0.7),
-            offset: point(px(0.), px(8.)),
-            blur_radius: px(24.),
-            spread_radius: px(-10.),
-            inset: false,
-        }])
-        .child(glass::surface(glass::Kind::Clear, 18.))
+        .p(px(3.))
+        .rounded(px(theme::R_CTRL + 1.))
+        .bg(p.ctrl)
         .child(motion::track(cont));
     if w > 1. {
         bar = bar.child(
             div()
                 .absolute()
-                .top(px(5.))
-                .bottom(px(5.))
+                .top(px(3.))
+                .bottom(px(3.))
                 .left(px(x))
                 .w(px(w))
-                .rounded(px(13.))
-                .bg(if p.light {
-                    theme::hex(0xffffff, 0.9)
-                } else {
-                    theme::hex(0xffffff, 0.14)
-                })
-                .border_1()
-                .border_color(p.edge)
-                .shadow(vec![BoxShadow {
-                    color: theme::hex(0x000000, if p.light { 0.1 } else { 0.35 }),
-                    offset: point(px(0.), px(3.)),
-                    blur_radius: px(10.),
-                    spread_radius: px(-3.),
-                    inset: false,
-                }]),
+                .rounded(px(theme::R_IN + 1.))
+                .bg(p.raised)
+                .shadow(lift()),
         );
     }
     for (i, (label, ic)) in tabs.iter().enumerate() {
         let on = i == selected;
         let f = f.clone();
         bar = bar.child(
-            div()
-                .id(SharedString::from(format!("tab-{id}-{i}")))
+            keyable(div().id(SharedString::from(format!("tab-{id}-{i}"))), cx)
                 .relative()
-                .h(px(34.))
-                .px(px(14.))
+                .h(px(32.))
+                .px(px(pad))
                 .flex()
                 .items_center()
-                .gap(px(7.))
-                .rounded(px(13.))
+                .gap(px(gap))
+                .rounded(px(theme::R_IN + 1.))
                 .cursor_pointer()
                 .when(on && w <= 1., |d| d.bg(p.ctrl_hover))
                 .when(!on, |d| d.hover(|s| s.bg(p.ctrl)))
                 .child(motion::track(format!("tab:{id}:{i}")))
-                .child(icon(ic, 15., if on { p.accent } else { p.sub }))
+                .child(icon(ic, 15., if on { p.fg } else { p.sub }))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(px(theme::T_HEAD))
                         .font_weight(if on {
                             FontWeight::SEMIBOLD
                         } else {

@@ -260,34 +260,27 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .p(px(12.))
-                        .rounded(px(12.))
+                        .rounded(px(theme::R_CTRL))
                         .cursor_pointer()
                         .flex()
                         .flex_col()
                         .gap(px(6.))
-                        .bg(if on {
-                            p.accent_soft
-                        } else {
-                            theme::alpha(p.faint, 0.06)
-                        })
-                        .border_1()
-                        .border_color(if on { p.accent } else { p.hair })
-                        .hover(|s| s.bg(theme::alpha(p.faint, 0.12)))
+                        .map(|d| ui::pick(d, on, cx))
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap(px(8.))
-                                .child(ui::icon(m.icon(), 16., if on { p.accent } else { p.sub }))
+                                .child(ui::icon(m.icon(), 16., if on { p.fg } else { p.sub }))
                                 .child(
                                     div()
-                                        .text_size(px(13.))
+                                        .text_size(px(theme::T_HEAD))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(if on { p.fg } else { p.sub })
                                         .child(m.label()),
                                 ),
                         )
-                        .child(div().text_size(px(11.)).text_color(p.faint).child(m.desc()))
+                        .child(div().text_size(px(theme::T_SMALL)).text_color(p.faint).child(m.desc()))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.prefs.livefx.mode = m;
                             this.prefs.save();
@@ -394,9 +387,10 @@ impl Shell {
         };
         let main = ui::card_titled("ライブライティング", "zap", Some(trailing.into_any_element())).child(
             ui::body()
-                .pt(px(8.))
+                .pt(px(14.))
+                .pb(px(14.))
                 .gap(px(12.))
-                .child(div().text_size(px(12.)).text_color(p.sub).child(
+                .child(div().text_size(px(theme::T_SMALL)).text_color(p.sub).child(
                     "公式アプリに無い機能: 押し込み深さを読みながら PC から LED を直接駆動します (DirectDrive)。\
                      タブを移動しても・最小化しても動き続け、停止するとキーボード本来の点灯に戻ります。",
                 ))

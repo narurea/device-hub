@@ -7,9 +7,9 @@ src/
   store.rs       Hub / Session: デバイスごとのワーカースレッド、楽観的反映 (apply_local)、futures channel で結果受信
   overlay.rs     ポップアップメニュー・モーダル (確認 / ボタン割り当て / キー取り込み / 色 / テキスト)・トースト
   ui.rs          部品: card / row / toggle / slider(_curve) / segmented / select / stepper / tab_bar / button / chip
-  glass.rs       Liquid Glass の面 (Panel / Clear / Frost / Sheet) と泡レンズ
+  glass.rs       ガラスの面 (Side = サイドバー / Sheet = ポップアップ・ダイアログ) だけ。本文の面は使わない
   motion.rs      臨界減衰ばね・要素矩形の記録 (track / rect / hovered)。動いている間だけ次フレーム要求
-  theme.rs       配色 (ダーク/ライト・アクセント 6 色)・フォント
+  theme.rs       配色 (ダーク/ライト・アクセント 6 色)・角丸・文字サイズ・フォント (コントラストのテストつき)
   wallpaper.rs   オーロラ壁紙の生成 / ユーザー画像
   prefs.rs       %APPDATA%\DeviceHub\prefs.json
   keycode.rs     GPUI キー名 → HID usage
@@ -29,6 +29,20 @@ src/
     test.rs       テスト (クリック/ホイール/チャタリング、キー入力・同時押し)
     calibrate.rs  磁軸キャリブレーション・ウィザード
 ```
+
+## デザイン
+
+「Windows 準拠に見えて、少しおしゃれな静かな道具」。壁紙が透けるのは窓の枠 (サイドバー) だけ。
+
+- **色の役割は 2 つに固定**: アクセント = オン / 実行 (スイッチ・スライダー・主ボタン・サイドバーの現在地アイコン)、
+  明るい板 (`Pal::raised`、`ui::pick`) = いくつかの中の選択中。飾りにアクセントを使わない。グラデーション・発光も使わない。
+- 面は 3 段: 窓 (`solid`) → グループ (`card` / `ui::body`) → 操作部 (`ctrl`)。見出しはグループの外 (`ui::card_titled`)。
+  `card` の上に直に置く行の選択には `ctrl_hover` を使う (明るいテーマでは白の上に白になるため)。
+- 行は「左に名前と説明・右に操作」。
+- 角丸は `R_CARD` / `R_CTRL` / `R_IN`、文字は `T_*` だけ。数字を直に書かない (キーキャップの中・大きな数字は例外)。
+- 文字はどの面でも 4.5:1 以上。`theme.rs` のテストが全アクセント × 明暗で確かめる。色の上に文字を載せるときは `theme::ink_on`。
+- 押せるものは `ui::keyable` を通す (Tab で移動・Enter / Space で実行・枠はキーボード操作のときだけ)。
+  `hover` は 1 要素に 1 回だけ (`pick` は指定済み。二重だとデバッグビルドが落ちる)。
 
 ## タブの出し分け (`app::tabs_for`)
 

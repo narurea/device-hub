@@ -2,7 +2,7 @@
 
 use crate::app::Shell;
 use crate::ui::{self, Btn};
-use crate::{glass, motion, theme};
+use crate::{motion, theme};
 use devhub_core::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -15,7 +15,7 @@ impl Shell {
         devices.sort_by_key(|d| (!d.supported, d.kind != DeviceKind::Mouse, d.name.clone()));
         let n = devices.len();
 
-        let mut grid = div().flex().flex_wrap().gap(px(theme::GAP));
+        let mut grid = div().grid().grid_cols(3).gap(px(12.));
         for d in devices {
             grid = grid.child(self.device_tile(&d, cx));
         }
@@ -39,6 +39,9 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(theme::PAGE_GAP))
+            .w_full()
+            .max_w(px(theme::PAGE_MAX))
+            .mx_auto()
             .p(px(theme::PAGE_PAD))
             .pt(px(theme::PAGE_TOP))
             .pb(px(theme::PAGE_BOT))
@@ -115,23 +118,13 @@ impl Shell {
                 p.ok,
             )
         };
-        div()
-            .id(SharedString::from(key.clone()))
+        ui::keyable(div().id(SharedString::from(key.clone())), cx)
             .relative()
-            .w(px(300.))
-            .h(px(176.))
-            .mt(px(-hover * 3.))
+            .h(px(150.))
             .rounded(px(theme::R_CARD))
+            .bg(theme::mix(p.card, p.ctrl_hover, hover * 0.6))
             .cursor_pointer()
-            .shadow(vec![BoxShadow {
-                color: theme::alpha(p.shadow, p.shadow.a * (0.8 + hover * 0.4)),
-                offset: point(px(0.), px(10. + hover * 8.)),
-                blur_radius: px(32. + hover * 10.),
-                spread_radius: px(-12.),
-                inset: false,
-            }])
-            .child(motion::track(key.clone()))
-            .child(glass::surface_hover(glass::Kind::Panel, theme::R_CARD, key))
+            .child(motion::track(key))
             .child(
                 div()
                     .relative()
@@ -145,20 +138,20 @@ impl Shell {
                             .items_start()
                             .child(
                                 div()
-                                    .size(px(52.))
-                                    .rounded(px(16.))
+                                    .size(px(40.))
+                                    .rounded(px(theme::R_CTRL))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .bg(if d.supported {
-                                        theme::accent_grad()
+                                        p.ctrl
                                     } else {
-                                        theme::alpha(p.warn, 0.18).into()
+                                        theme::alpha(p.warn, 0.18)
                                     })
                                     .child(ui::icon(
                                         icon,
-                                        26.,
-                                        if d.supported { p.on_accent } else { p.warn },
+                                        21.,
+                                        if d.supported { p.fg } else { p.warn },
                                     )),
                             )
                             .child(div().flex_1())
@@ -170,7 +163,7 @@ impl Shell {
                                             .flex()
                                             .items_center()
                                             .gap(px(4.))
-                                            .text_size(px(11.))
+                                            .text_size(px(theme::T_SMALL))
                                             .text_color(p.faint)
                                             .child(ui::icon("battery", 14., p.faint))
                                             .child(format!("{x}% · スリープ中"))
@@ -183,8 +176,8 @@ impl Shell {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
                             .child(name),
                     )
                     .child(
@@ -216,12 +209,12 @@ impl Shell {
                     div()
                         .size(px(32.))
                         .flex_none()
-                        .rounded(px(10.))
+                        .rounded(px(theme::R_CTRL))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(p.accent_soft)
-                        .child(ui::icon(icon, 15., p.accent)),
+                        .bg(p.ctrl)
+                        .child(ui::icon(icon, 15., p.sub)),
                 )
                 .child(
                     div()
@@ -230,7 +223,7 @@ impl Shell {
                         .gap(px(2.))
                         .child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(px(theme::T_HEAD))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(t.to_string()),
                         )
@@ -238,7 +231,7 @@ impl Shell {
                 )
         };
         ui::card_titled("ヒント", "info", None).child(
-            ui::body().gap(px(14.)).pt(px(8.)).pb(px(18.)).child(tip(
+            ui::body().gap(px(14.)).pt(px(14.)).pb(px(14.)).child(tip(
                 "zap",
                 "変更はすぐにデバイスへ書き込まれます",
                 "Web 版と同じ即時反映です。右上の点が黄色の間は書き込み中、緑になれば完了です。",

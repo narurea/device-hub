@@ -100,6 +100,7 @@ impl Shell {
                 })
             })
             .collect();
+        let board_bg = theme::over(p.card, p.solid);
         for (i, k) in kc.layout.iter().enumerate() {
             let mut c = caps.get(i).cloned().unwrap_or_default();
             if let Some(sfx) = &suffix[i] {
@@ -122,6 +123,19 @@ impl Shell {
                 24.,
             );
             let face = c.tint.unwrap_or(p.key);
+            // 押下深さの塗りや LED の色が載っても読める文字色にする。
+            let depth = c.depth.unwrap_or(0.).clamp(0., 1.);
+            let fill = theme::alpha(p.accent, 0.45);
+            let mut under = theme::over(face, board_bg);
+            if depth > 0.5 {
+                under = theme::over(fill, under);
+            }
+            let (ink, ink_sub) = if theme::contrast(p.fg, under) >= 4.5 {
+                (p.fg, p.sub)
+            } else {
+                let k = theme::ink_on(under);
+                (k, theme::alpha(k, 0.85))
+            };
             let mut cap = div()
                 .id(SharedString::from(format!("cap-{id}-{i}")))
                 .absolute()
@@ -131,11 +145,7 @@ impl Shell {
                 .h(px(k.h * u - gap))
                 .rounded(px(u * 0.18))
                 .cursor_pointer()
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(face, 0.),
-                    linear_color_stop(theme::alpha(face, face.a * 0.72), 1.),
-                ))
+                .bg(face)
                 .border_1()
                 .border_color(if c.selected {
                     p.accent
@@ -145,13 +155,9 @@ impl Shell {
                     p.key_edge
                 })
                 .shadow(vec![BoxShadow {
-                    color: if c.selected {
-                        theme::alpha(p.accent, 0.5)
-                    } else {
-                        theme::hex(0x000000, if p.light { 0.1 } else { 0.35 })
-                    },
-                    offset: point(px(0.), px(2. + lift * 3.)),
-                    blur_radius: px(4. + lift * 8.),
+                    color: theme::hex(0x000000, if p.light { 0.1 } else { 0.25 }),
+                    offset: point(px(0.), px(1. + lift * 2.)),
+                    blur_radius: px(2. + lift * 5.),
                     spread_radius: px(0.),
                     inset: false,
                 }])
@@ -162,19 +168,35 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .overflow_hidden()
+                .when(depth > 0., |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .h(relative(depth))
+                            .rounded(px(u * 0.16))
+                            .bg(fill),
+                    )
+                })
                 .child(
                     div()
-                        .text_size(px((u * 0.25).clamp(9., 14.)))
+                        .relative()
+                        .text_size(px((u * 0.25).clamp(10., 14.)))
+                        .line_height(px(17.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.fg)
+                        .text_color(ink)
                         .whitespace_nowrap()
                         .child(c.top.clone()),
                 )
                 .when_some(c.sub.clone(), |d, s| {
                     d.child(
                         div()
-                            .text_size(px((u * 0.18).clamp(8., 10.)))
-                            .text_color(p.faint)
+                            .text_size(px((u * 0.21).clamp(9., 12.)))
+                            .line_height(px(14.))
+                            .relative()
+                            .text_color(ink_sub)
                             .whitespace_nowrap()
                             .child(s),
                     )
@@ -182,8 +204,10 @@ impl Shell {
                 .when_some(c.sub2.clone(), |d, s| {
                     d.child(
                         div()
-                            .text_size(px((u * 0.18).clamp(8., 10.)))
-                            .text_color(p.faint)
+                            .text_size(px((u * 0.21).clamp(9., 12.)))
+                            .line_height(px(14.))
+                            .relative()
+                            .text_color(ink_sub)
                             .whitespace_nowrap()
                             .child(s),
                     )
@@ -198,21 +222,10 @@ impl Shell {
                         .absolute()
                         .top(px(2.))
                         .right(px(3.))
-                        .text_size(px(8.5))
+                        .text_size(px(9.5))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.accent)
                         .child(b),
-                );
-            }
-            if let Some(dp) = c.depth {
-                cap = cap.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .bottom_0()
-                        .h(relative(dp.clamp(0., 1.)))
-                        .bg(theme::alpha(p.accent, 0.45)),
                 );
             }
             board = board.child(cap);
@@ -362,7 +375,7 @@ impl Shell {
 
         let board_card =
             ui::card_titled("キーボード", "keyboard", Some(layer_ctl.into_any_element()))
-                .child(ui::body().pt(px(10.)).pb(px(18.)).child(view));
+                .child(ui::body().pt(px(14.)).pb(px(14.)).child(view));
 
         let editor = match sel {
             None => ui::card().child(
@@ -433,21 +446,10 @@ impl Shell {
                     .px(px(12.))
                     .flex()
                     .items_center()
-                    .rounded(px(10.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
-                    .text_size(px(12.5))
-                    .border_1()
-                    .when(on, |d| {
-                        d.bg(p.accent_soft)
-                            .border_color(theme::alpha(p.accent, 0.5))
-                            .text_color(p.fg)
-                    })
-                    .when(!on, |d| {
-                        d.bg(p.ctrl)
-                            .border_color(p.hair)
-                            .text_color(p.sub)
-                            .hover(|s| s.bg(p.ctrl_hover))
-                    })
+                    .text_size(px(theme::T_HEAD))
+                    .map(|d| ui::pick(d, on, cx))
                     .child(n.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.key_group = i;
@@ -456,6 +458,13 @@ impl Shell {
             );
         }
 
+        let search_in = self.input(
+            "key_search",
+            "",
+            "キーを検索 (例: F5, 音量, マウス)",
+            window,
+            cx,
+        );
         let choice = |id: String, label: String, sub: Option<String>, on: bool| {
             div()
                 .id(SharedString::from(id))
@@ -466,21 +475,12 @@ impl Shell {
                 .flex_col()
                 .items_center()
                 .justify_center()
-                .rounded(px(11.))
+                .rounded(px(theme::R_CTRL))
                 .cursor_pointer()
-                .border_1()
-                .when(on, |d| {
-                    d.bg(p.accent_soft)
-                        .border_color(theme::alpha(p.accent, 0.6))
-                })
-                .when(!on, |d| {
-                    d.bg(p.key)
-                        .border_color(p.key_edge)
-                        .hover(|s| s.bg(p.ctrl_hover))
-                })
+                .map(|d| ui::pick(d, on, cx))
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(px(theme::T_HEAD))
                         .font_weight(FontWeight::SEMIBOLD)
                         .whitespace_nowrap()
                         .child(label),
@@ -488,8 +488,8 @@ impl Shell {
                 .when_some(sub, |d, s| {
                     d.child(
                         div()
-                            .text_size(px(9.5))
-                            .text_color(p.faint)
+                            .text_size(px(10.5))
+                            .text_color(p.sub)
                             .whitespace_nowrap()
                             .child(s),
                     )
@@ -508,13 +508,6 @@ impl Shell {
             }
         };
 
-        let search_in = self.input(
-            "key_search",
-            "",
-            "キーを検索 (例: F5, 音量, マウス)",
-            window,
-            cx,
-        );
         let q = self
             .input_value("key_search", cx)
             .unwrap_or_default()
@@ -642,13 +635,13 @@ impl Shell {
         ui::card_titled(
             &format!("「{orig}」に割り当てる"),
             "replace",
-            Some(ui::chip(format!("現在: {cur_long}"), p.accent).into_any_element()),
+            Some(ui::chip(format!("現在: {cur_long}"), p.sub).into_any_element()),
         )
         .child(
             ui::body()
                 .gap(px(12.))
-                .pt(px(8.))
-                .pb(px(18.))
+                .pt(px(14.))
+                .pb(px(14.))
                 .child(
                     div()
                         .w(px(360.))
@@ -816,7 +809,7 @@ impl Shell {
 
         let board = ui::card_titled("トリガーマップ", "arrow-down-to-line", Some(tools.into_any_element())).child(
             ui::body()
-                .pt(px(10.))
+                .pt(px(14.))
                 .pb(px(14.))
                 .gap(px(10.))
                 .child(view)
@@ -911,7 +904,7 @@ impl Shell {
         };
         let rapid = cur.mode == TriggerMode::Rapid;
         let keys_mode = keys.clone();
-        let mut body = ui::body().pt(px(6.));
+        let mut body = ui::body();
         if pc.rapid_trigger {
             body = body.child(ui::row_first(
                 "トリガー方式",
@@ -1162,7 +1155,7 @@ impl Shell {
             ));
         }
         // ---- 詳細設定 (公式に無い追加項目) ----
-        body = body.child(ui::section_label("詳細設定"));
+        body = body.child(ui::section_label("詳細設定").pt(px(14.)).pb(px(4.)));
         // ワンクリックのプリセット (Web 版には無い)。
         {
             let presets: Vec<(&str, KeyPerf)> = {
@@ -1210,12 +1203,10 @@ impl Shell {
                         .px(px(10.))
                         .flex()
                         .items_center()
-                        .rounded(px(9.))
+                        .rounded(px(theme::R_CTRL))
                         .cursor_pointer()
-                        .text_size(px(12.))
+                        .text_size(px(theme::T_SMALL))
                         .bg(p.ctrl)
-                        .border_1()
-                        .border_color(p.hair)
                         .hover(|s| s.bg(p.ctrl_hover))
                         .child(name)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1372,7 +1363,7 @@ fn travel_figure(pf: &KeyPerf, pc: &PerfCaps, live: Option<f32>) -> Div {
             .top_0()
             .w(px(bar_w))
             .h(px(h))
-            .rounded(px(12.))
+            .rounded(px(theme::R_CTRL))
             .bg(p.track)
             .border_1()
             .border_color(p.hair),
@@ -1391,7 +1382,7 @@ fn travel_figure(pf: &KeyPerf, pc: &PerfCaps, live: Option<f32>) -> Div {
                     .left(px(0.))
                     .top(px(y(mm) - 5.))
                     .w(px(bar_x - 8.))
-                    .text_size(px(9.))
+                    .text_size(px(10.))
                     .text_color(p.faint)
                     .text_align(TextAlign::Right)
                     .child(s),
@@ -1416,7 +1407,7 @@ fn travel_figure(pf: &KeyPerf, pc: &PerfCaps, live: Option<f32>) -> Div {
                 .top_0()
                 .w(px(bar_w))
                 .h(px(y(pf.top_deadzone).max(3.)))
-                .rounded_t(px(12.))
+                .rounded_t(px(theme::R_CTRL))
                 .bg(theme::alpha(p.fg, 0.10)),
         );
     }
@@ -1429,7 +1420,7 @@ fn travel_figure(pf: &KeyPerf, pc: &PerfCaps, live: Option<f32>) -> Div {
                 .top(px(h - bh))
                 .w(px(bar_w))
                 .h(px(bh))
-                .rounded_b(px(12.))
+                .rounded_b(px(theme::R_CTRL))
                 .bg(theme::alpha(p.fg, 0.10)),
         );
     }
@@ -1444,12 +1435,8 @@ fn travel_figure(pf: &KeyPerf, pc: &PerfCaps, live: Option<f32>) -> Div {
                 .top_0()
                 .w(px(bar_w))
                 .h(px(dd))
-                .rounded(px(12.))
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(theme::alpha(p.accent, 0.15), 0.),
-                    linear_color_stop(theme::alpha(p.accent, 0.65), 1.),
-                )),
+                .rounded(px(theme::R_CTRL))
+                .bg(theme::alpha(p.accent, 0.5)),
         );
     }
 
@@ -1590,7 +1577,7 @@ fn travel_figure(pf: &KeyPerf, pc: &PerfCaps, live: Option<f32>) -> Div {
             .child(div().w(px(10.)).h(px(2.)).bg(c))
             .child(
                 div()
-                    .text_size(px(9.))
+                    .text_size(px(10.))
                     .text_color(p.faint)
                     .whitespace_nowrap()
                     .child(name.to_string()),

@@ -40,7 +40,7 @@ impl Shell {
         let sel = self.macro_sel;
 
         // ---- スロット一覧
-        let mut slots = ui::body().pt(px(4.)).gap(px(2.));
+        let mut slots = ui::body().gap(px(2.));
         for (i, m) in list.iter().enumerate() {
             let on = i == sel;
             let (name, sub) = match m {
@@ -56,25 +56,25 @@ impl Shell {
                     .gap(px(10.))
                     .px(px(10.))
                     .py(px(8.))
-                    .rounded(px(12.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
-                    .when(on, |d| d.bg(p.accent_soft))
+                    .when(on, |d| d.bg(p.ctrl_hover))
                     .when(!on, |d| d.hover(|s| s.bg(p.ctrl)))
                     .child(
                         div()
                             .size(px(28.))
-                            .rounded(px(9.))
+                            .rounded(px(theme::R_CTRL))
                             .flex()
                             .items_center()
                             .justify_center()
                             .bg(if defined {
-                                theme::alpha(p.accent, 0.2)
+                                p.ctrl_hover
                             } else {
                                 p.ctrl
                             })
-                            .text_size(px(11.))
+                            .text_size(px(theme::T_SMALL))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(if defined { p.accent } else { p.faint })
+                            .text_color(if defined { p.fg } else { p.faint })
                             .child(format!("{}", i + 1)),
                     )
                     .child(
@@ -85,7 +85,7 @@ impl Shell {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(px(theme::T_HEAD))
                                     .text_color(if defined { p.fg } else { p.sub })
                                     .child(name),
                             )
@@ -199,7 +199,7 @@ impl Shell {
             .map(|o| o.label.clone())
             .unwrap_or_default();
         let modes = mcap.modes.clone();
-        let mut props = ui::body().pt(px(4.));
+        let mut props = ui::body();
         if mcap.names {
             props = props.child(ui::row_first(
                 "名前",
@@ -412,7 +412,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(14.))
+                    .rounded(px(theme::R_CARD))
                     .border_1()
                     .border_color(if recording { p.danger } else { p.hair })
                     .child(ui::faint(if recording {
@@ -435,23 +435,23 @@ impl Shell {
                     .gap(px(10.))
                     .px(px(10.))
                     .h(px(36.))
-                    .rounded(px(10.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
-                    .when(on, |d| d.bg(p.accent_soft))
+                    .when(on, |d| d.bg(p.ctrl_hover))
                     .when(!on, |d| d.hover(|s| s.bg(p.ctrl)))
                     .child(
                         div()
                             .w(px(26.))
-                            .text_size(px(11.))
+                            .text_size(px(theme::T_SMALL))
                             .text_color(p.faint)
                             .child(format!("{}", i + 1)),
                     )
                     .child(ui::icon(
                         if down { "arrow-down" } else { "arrow-up" },
                         14.,
-                        if down { p.accent } else { p.ok },
+                        if down { p.fg } else { p.faint },
                     ))
-                    .child(div().flex_1().text_size(px(13.)).child(format!(
+                    .child(div().flex_1().text_size(px(theme::T_HEAD)).child(format!(
                         "{} {}",
                         event_label(e),
                         if down { "押す" } else { "離す" }
@@ -599,9 +599,9 @@ impl Shell {
             recording.then(|| ui::chip("● 記録中", p.danger).into_any_element()),
         )
         .child(props)
-        .child(ui::body().gap(px(10.)).pt(px(6.)).child(insert))
+        .child(ui::body().gap(px(10.)).child(insert))
         .child(ui::body().child(events))
-        .child(ui::body().pb(px(16.)).child(footer))
+        .child(ui::body().pb(px(14.)).child(footer))
     }
 }
 

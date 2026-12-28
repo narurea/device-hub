@@ -134,7 +134,10 @@ impl Shell {
         let hero = div()
             .relative()
             .flex()
-            .items_end()
+            .flex_col()
+            .justify_between()
+            .w(px(280.))
+            .flex_none()
             .gap(px(14.))
             .child(
                 div()
@@ -147,7 +150,7 @@ impl Shell {
                             .flex()
                             .items_end()
                             .gap(px(10.))
-                            .child(ui::big_number(format!("{}", shown.round() as u32), 64.))
+                            .child(ui::big_number(format!("{}", shown.round() as u32), 52.))
                             .when(xy, |d| {
                                 d.child(
                                     div()
@@ -166,7 +169,6 @@ impl Shell {
                             ),
                     ),
             )
-            .child(div().flex_1())
             .child(
                 div()
                     .flex()
@@ -197,7 +199,7 @@ impl Shell {
             .max()
             .unwrap_or(1)
             .max(1600) as f32;
-        let mut bars = div().flex().items_end().gap(px(10.)).h(px(150.));
+        let mut bars = div().flex().flex_1().min_w_0().items_end().gap(px(6.)).h(px(150.));
         for (i, s) in ms.stages.iter().enumerate() {
             let on = i == sel;
             let active = i == ms.active_stage;
@@ -210,7 +212,8 @@ impl Shell {
             bars = bars.child(
                 div()
                     .id(SharedString::from(format!("stage-{i}")))
-                    .w(px(64.))
+                    .flex_1()
+                    .min_w(px(44.))
                     .flex()
                     .flex_col()
                     .items_center()
@@ -218,9 +221,9 @@ impl Shell {
                     .cursor_pointer()
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(px(theme::T_SMALL))
                             .font_weight(if on {
-                                FontWeight::BOLD
+                                FontWeight::SEMIBOLD
                             } else {
                                 FontWeight::NORMAL
                             })
@@ -229,30 +232,19 @@ impl Shell {
                     )
                     .child(
                         div()
-                            .w(px(if on { 34. } else { 26. }))
+                            .w(px(28.))
                             .h(px(hgt))
-                            .rounded(px(10.))
-                            .bg(linear_gradient(
-                                180.,
-                                linear_color_stop(c, 0.),
-                                linear_color_stop(theme::alpha(c, 0.25), 1.),
-                            ))
-                            .border_1()
-                            .border_color(if on { p.fg } else { theme::alpha(c, 0.6) })
-                            .shadow(vec![BoxShadow {
-                                color: theme::alpha(c, if on { 0.55 } else { 0.25 }),
-                                offset: point(px(0.), px(6.)),
-                                blur_radius: px(18.),
-                                spread_radius: px(-6.),
-                                inset: false,
-                            }]),
+                            .rounded(px(theme::R_IN))
+                            .bg(theme::alpha(c, if on { 1. } else { 0.55 }))
+                            .map(|d| if on { d.border_2() } else { d.border_1() })
+                            .border_color(if on { p.fg } else { p.edge }),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(4.))
-                            .text_size(px(11.))
+                            .text_size(px(theme::T_SMALL))
                             .text_color(if active { p.ok } else { p.faint })
                             .when(active, |d| {
                                 d.child(div().size(px(5.)).rounded(px(3.)).bg(p.ok))
@@ -372,19 +364,10 @@ impl Shell {
                     .px(px(10.))
                     .flex()
                     .items_center()
-                    .rounded(px(9.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
-                    .text_size(px(12.))
-                    .border_1()
-                    .when(on, |d| {
-                        d.bg(p.accent_soft)
-                            .border_color(theme::alpha(p.accent, 0.5))
-                    })
-                    .when(!on, |d| {
-                        d.bg(p.ctrl)
-                            .border_color(p.hair)
-                            .hover(|s| s.bg(p.ctrl_hover))
-                    })
+                    .text_size(px(theme::T_SMALL))
+                    .map(|d| ui::pick(d, on, cx))
                     .child(format!("{pv}"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let mut s = stages_p.clone();
@@ -398,7 +381,7 @@ impl Shell {
             );
         }
 
-        let mut edit = ui::body().pt(px(4.)).child(ui::row_first(
+        let mut edit = ui::body().child(ui::row_first(
             if xy { "X 軸 DPI" } else { "DPI" },
             None,
             div()
@@ -493,9 +476,9 @@ impl Shell {
         .child(
             ui::body()
                 .gap(px(14.))
-                .pt(px(6.))
-                .child(hero)
-                .child(bars)
+                .pt(px(14.))
+                .pb(px(14.))
+                .child(div().flex().gap(px(24.)).child(hero).child(bars))
                 .child(ui::faint(
                     "クリックで編集 · ダブルクリックでそのステージに切り替え",
                 )),
@@ -531,11 +514,11 @@ impl Shell {
                 .left(px(x - 12.))
                 .top(px(y - 12.))
                 .size(px(24.))
-                .rounded(px(12.))
+                .rounded_full()
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(11.))
+                .text_size(px(theme::T_SMALL))
                 .font_weight(FontWeight::BOLD)
                 .bg(if hot {
                     p.accent
@@ -568,11 +551,7 @@ impl Shell {
                     .h(px(250.))
                     .rounded_t(px(70.))
                     .rounded_b(px(62.))
-                    .bg(linear_gradient(
-                        160.,
-                        linear_color_stop(theme::alpha(p.fg, 0.16), 0.),
-                        linear_color_stop(theme::alpha(p.fg, 0.05), 1.),
-                    ))
+                    .bg(theme::alpha(p.fg, 0.07))
                     .border_1()
                     .border_color(p.edge),
             )
@@ -593,7 +572,7 @@ impl Shell {
                     .top(px(44.))
                     .w(px(14.))
                     .h(px(34.))
-                    .rounded(px(7.))
+                    .rounded(px(theme::R_IN))
                     .bg(theme::alpha(p.fg, 0.25)),
             )
             .child(
@@ -620,7 +599,7 @@ impl Shell {
             figure = figure.child(mark(i, *x, *y, hover_slot == Some(i)));
         }
 
-        let mut list = ui::body().pt(px(4.));
+        let mut list = ui::body();
         for (i, slot) in mc.buttons.iter().enumerate() {
             let a = ms.buttons.get(i).cloned().unwrap_or(ButtonAction::Disabled);
             let label = action_label(&a, &ms.macros);
@@ -644,7 +623,7 @@ impl Shell {
                     .px(px(10.))
                     .py(px(10.))
                     .my(px(2.))
-                    .rounded(px(14.))
+                    .rounded(px(theme::R_CARD))
                     .cursor_pointer()
                     .hover(|s| s.bg(p.ctrl))
                     .child(motion::track(key))
@@ -655,7 +634,7 @@ impl Shell {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(11.))
+                            .text_size(px(theme::T_SMALL))
                             .font_weight(FontWeight::BOLD)
                             .bg(if hover_slot == Some(i) {
                                 p.accent
@@ -676,14 +655,14 @@ impl Shell {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(px(theme::T_HEAD))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(slot.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
-                                    .text_color(if changed { p.accent } else { p.sub })
+                                    .text_size(px(theme::T_SMALL))
+                                    .text_color(if changed { p.fg } else { p.sub })
                                     .child(label),
                             ),
                     )

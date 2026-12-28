@@ -1,12 +1,12 @@
 //! マウスの「性能」タブ — 作り直し版 (LAMZU / mouse.fit / ATK 共通、caps だけで描く)。
 //!
 //! レイアウト:
-//! 1. ヒーロー 3 枚: ポーリングレート (+ 実測) / LOD / デバウンス — id の慣習
-//!    (`polling*`, `lod`, `debounce`) で拾う。無い機種はその枠を出さない。
-//! 2. セクションごとのカード: トグルは「タイル」(アイコン + 名前 + 説明 + スイッチ)、
-//!    選択肢はセグメント (長い名前は折り返すチップ)、スライダーは大きめの行。
+//! 1. 先頭の行 (全幅): ポーリングレート (+ 実測) / LOD / デバウンス — id の慣習
+//!    (`polling*`, `lod`, `debounce`) で拾う。無い機種はその行を出さない。
+//! 2. セクションごとのグループ (2 列)。どの行も「左に名前と説明・右に操作」で揃え、
+//!    選択肢が多いときだけ操作を次の段に送る。
 //!    `angle_tune` には傾くマウスの絵を添える。
-//! 3. 速度連動 DPI (`MouseCaps::adaptive_dpi`) のカーブ編集カード。
+//! 3. 速度連動 DPI (`MouseCaps::adaptive_dpi`) のカーブ編集。
 //!
 //! `SettingSpec::enabled_when` を満たさない設定は薄く表示し、理由を添えて操作させない
 //! (例: 20K FPS は競技モード ON のときだけ)。
@@ -38,23 +38,8 @@ pub fn enabled(sp: &SettingSpec, st: &DeviceState) -> Result<(), String> {
     }
 }
 
-/// トグルのタイルに付けるアイコン (id の慣習。未知は汎用)。
-fn tile_icon(id: &str) -> &'static str {
-    match id {
-        "motion_sync" => "activity",
-        "angle_snap" => "ruler",
-        "ripple" => "audio-waveform",
-        "glass_mode" => "gem",
-        "hyper_mode" => "zap",
-        "tracking_mode" => "flame",
-        "rapid_left" | "rapid_right" => "mouse-pointer-click",
-        "dpi_xy" => "move",
-        _ if id.contains("sleep") => "moon",
-        _ => "sliders-horizontal",
-    }
-}
-
-fn is_hero(id: &str) -> bool {
+/// 先頭の行に出す設定。
+fn is_lead(id: &str) -> bool {
     id.starts_with("polling") || id == "lod" || id == "debounce"
 }
 
@@ -107,19 +92,19 @@ impl Shell {
             .cloned()
             .collect();
 
-        // ---- 1. ヒーロー
-        let mut heroes: Vec<AnyElement> = vec![];
-        if let Some(sp) = specs.iter().find(|s| s.id.starts_with("polling")) {
-            heroes.push(self.hero_polling(sp, &state, cx));
-        }
-        if let Some(sp) = specs.iter().find(|s| s.id == "lod") {
-            heroes.push(self.hero_choice(sp, &state, "scan-line", cx));
-        }
-        if let Some(sp) = specs.iter().find(|s| s.id == "debounce") {
-            heroes.push(self.hero_stepper(sp, &state, cx));
+        // ---- 1. 先頭の行
+        let mut lead: Vec<SettingSpec> = specs.iter().filter(|s| is_lead(&s.id)).cloned().collect();
+        lead.sort_by_key(|s| match s.id.as_str() {
+            "lod" => 1,
+            "debounce" => 2,
+            _ => 0,
+        });
+        let mut top = ui::body();
+        for (i, sp) in lead.iter().enumerate() {
+            top = top.child(self.lead_row(sp, &state, i == 0, cx));
         }
 
-        // ---- 2. セクションカード
+        // ---- 2. セクションのグループ
         let mut cards: Vec<AnyElement> = vec![];
         let mut order: Vec<String> = SECTIONS.iter().map(|s| s.0.to_string()).collect();
         for sp in &specs {
@@ -130,7 +115,7 @@ impl Shell {
         for sec in order {
             let list: Vec<SettingSpec> = specs
                 .iter()
-                .filter(|s| s.section == sec && !is_hero(&s.id))
+                .filter(|s| s.section == sec && !is_lead(&s.id))
                 .cloned()
                 .collect();
             let actions: Vec<ActionSpec> = caps
@@ -155,231 +140,95 @@ impl Shell {
         }
 
         let mut col = div().flex().flex_col().gap(px(theme::GAP));
-        if !heroes.is_empty() {
-            col = col.child(div().flex().gap(px(theme::GAP)).children(heroes));
+        if !lead.is_empty() {
+            col = col.child(top);
         }
         col.child(ui::grid2(cards)).into_any_element()
     }
 
-    // ------------------------------------------------------------ ヒーロー
+    // ------------------------------------------------------------ 先頭の行
 
-    fn hero_shell(title: &str, icon: &str, body: impl IntoElement) -> Div {
-        let p = theme::pal();
-        ui::card()
-            .flex_1()
-            .min_w_0()
-            .child(
-                div()
-                    .p(px(18.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .size(px(26.))
-                                    .rounded(px(8.))
-                                    .bg(p.accent_soft)
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(ui::icon(icon, 14., p.accent)),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(p.sub)
-                                    .child(title.to_string()),
-                            ),
-                    )
-                    .child(body),
-            )
-    }
-
-    fn hero_polling(&mut self, sp: &SettingSpec, st: &DeviceState, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::pal();
-        let SettingKind::Choice { options } = &sp.kind else {
-            return div().into_any_element();
-        };
-        let cur = st.settings.get(&sp.id).map(|v| v.as_choice());
-        let big = cur
-            .map(|c| {
-                if c >= 1000 {
-                    format!("{}K", c / 1000)
-                } else {
-                    format!("{c}")
-                }
-            })
-            .unwrap_or_else(|| "—".into());
-        let labels: Vec<String> = options.iter().map(|o| o.label.clone()).collect();
-        let sel = cur.and_then(|c| options.iter().position(|o| o.value == c));
-        let (sp2, opts) = (sp.clone(), options.clone());
-        // 実測 (Raw Input)。
-        let live = self.cur().and_then(|s| s.poll.clone()).map(|st| {
-            let v = st.peak_hz.or(st.seg_hz).unwrap_or(st.hz);
-            if !self.last_window_active {
-                "実測: 背面では OS が制限中".to_string()
-            } else if v < 1. {
-                "実測: マウスを動かすと表示".to_string()
-            } else {
-                format!("実測ピーク {v:.0} Hz")
-            }
-        });
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(10.))
-            .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .gap(px(6.))
-                    .child(ui::big_number(big, 34.))
-                    .child(ui::faint("Hz"))
-                    .child(div().flex_1())
-                    .when_some(live, |d, l| d.child(ui::faint(l))),
-            )
-            .child(ui::segmented(
-                &format!("hero-{}", sp.id),
-                &labels,
-                sel.unwrap_or(usize::MAX),
-                cx,
-                move |this, i, cx| {
-                    if Some(i) != sel {
-                        this.send_setting(&sp2, SettingValue::Choice(opts[i].value), cx);
-                    }
-                },
-            ))
-            .child(div().text_size(px(11.)).text_color(p.faint).child(
-                sp.help.clone().unwrap_or_default(),
-            ));
-        Self::hero_shell(&sp.label, "gauge", body).into_any_element()
-    }
-
-    fn hero_choice(&mut self, sp: &SettingSpec, st: &DeviceState, icon: &str, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::pal();
-        let SettingKind::Choice { options } = &sp.kind else {
-            return div().into_any_element();
-        };
-        let cur = st.settings.get(&sp.id).map(|v| v.as_choice());
-        let label_now = cur
-            .and_then(|c| options.iter().find(|o| o.value == c))
-            .map(|o| o.label.clone())
-            .unwrap_or_else(|| "—".into());
+    /// 全幅の行。よく触る 3 つなので、選択肢はすべて並べて 1 クリックで変えられるようにする。
+    fn lead_row(&mut self, sp: &SettingSpec, st: &DeviceState, first: bool, cx: &mut Context<Self>) -> Div {
         let dis = enabled(sp, st).err();
-        let mut chips = div().flex().flex_wrap().gap(px(6.));
-        for o in options {
-            let on = Some(o.value) == cur;
-            let (sp2, v) = (sp.clone(), o.value);
-            chips = chips.child(
-                div()
-                    .id(ElementId::Name(format!("hc-{}-{}", sp.id, o.value).into()))
-                    .px(px(12.))
-                    .py(px(6.))
-                    .rounded(px(9.))
-                    .cursor_pointer()
-                    .text_size(px(12.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .bg(if on { p.accent_soft } else { theme::alpha(p.faint, 0.07) })
-                    .border_1()
-                    .border_color(if on { p.accent } else { p.hair })
-                    .text_color(if on { p.fg } else { p.sub })
-                    .hover(|s| s.bg(theme::alpha(p.faint, 0.14)))
-                    .child(o.label.clone())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if !on {
-                            this.send_setting(&sp2, SettingValue::Choice(v), cx);
-                        }
-                    })),
-            );
-        }
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(10.))
-            .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .gap(px(6.))
-                    .child(ui::big_number(label_now, 34.)),
-            )
-            .child(chips.when(dis.is_some(), |d| d.opacity(0.4)))
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(if dis.is_some() { p.warn } else { p.faint })
-                    .child(dis.unwrap_or_else(|| sp.help.clone().unwrap_or_default())),
-            );
-        Self::hero_shell(&sp.label, icon, body).into_any_element()
-    }
-
-    fn hero_stepper(&mut self, sp: &SettingSpec, st: &DeviceState, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::pal();
-        let SettingKind::Slider { min, max, step, unit } = &sp.kind else {
-            return div().into_any_element();
-        };
-        let cur = st.settings.get(&sp.id).map(|v| v.as_num());
-        let (min, max, step) = (*min, *max, *step);
-        let btn = |id: String, icon: &'static str, delta: f32, cx: &mut Context<Self>| {
-            let sp2 = sp.clone();
-            div()
-                .id(ElementId::Name(id.into()))
-                .size(px(36.))
-                .rounded(px(10.))
-                .cursor_pointer()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(theme::alpha(p.faint, 0.08))
-                .border_1()
-                .border_color(p.hair)
-                .hover(|s| s.bg(theme::alpha(p.faint, 0.16)))
-                .child(ui::icon(icon, 16., p.fg))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(c) = cur {
-                        let nv = ui::quantize(c + delta, min, max, step);
-                        if (nv - c).abs() > step * 0.5 {
-                            this.send_setting(&sp2, SettingValue::Num(nv), cx);
-                        }
-                    }
-                }))
-        };
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(10.))
-            .child(
+        let v = st.settings.get(&sp.id).cloned();
+        let control: AnyElement = match (&sp.kind, v) {
+            (SettingKind::Choice { options }, Some(v)) => {
+                let cur = v.as_choice();
+                let sel = options.iter().position(|o| o.value == cur);
+                let labels: Vec<String> = options.iter().map(|o| o.label.clone()).collect();
+                let w = ui::seg_width(&labels, 26.).min(620.);
+                let (sp2, opts) = (sp.clone(), options.clone());
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
-                    .child(btn(format!("hs-{}-m", sp.id), "minus", -step, cx))
+                    .gap(px(14.))
+                    .when_some(self.poll_live(sp), |d, l| d.child(ui::faint(l)))
                     .child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .gap(px(4.))
-                            .child(ui::big_number(
-                                cur.map(|c| ui::fmt_num(c, step, "")).unwrap_or_else(|| "—".into()),
-                                34.,
-                            ))
-                            .child(ui::faint(unit.clone())),
+                        ui::segmented(
+                            &format!("lead-{}", sp.id),
+                            &labels,
+                            sel.unwrap_or(usize::MAX),
+                            cx,
+                            move |this, i, cx| {
+                                if Some(i) != sel {
+                                    this.send_setting(&sp2, SettingValue::Choice(opts[i].value), cx);
+                                }
+                            },
+                        )
+                        .w(px(w)),
                     )
-                    .child(btn(format!("hs-{}-p", sp.id), "plus", step, cx)),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(p.faint)
-                    .child(sp.help.clone().unwrap_or_default()),
-            );
-        Self::hero_shell(&sp.label, "timer", body).into_any_element()
+                    .into_any_element()
+            }
+            (SettingKind::Slider { min, max, step, unit }, Some(v)) => {
+                let (min, max, step) = (*min, *max, *step);
+                let cur = v.as_num();
+                let (dn, up) = (sp.clone(), sp.clone());
+                let go = move |this: &mut Shell, sp: &SettingSpec, delta: f32, cx: &mut Context<Shell>| {
+                    let nv = ui::quantize(cur + delta, min, max, step);
+                    if (nv - cur).abs() > step * 0.5 {
+                        this.send_setting(sp, SettingValue::Num(nv), cx);
+                    }
+                };
+                ui::stepper_custom(
+                    &format!("lead-{}", sp.id),
+                    ui::fmt_num(cur, step, unit),
+                    cur > min + step * 0.5,
+                    cur < max - step * 0.5,
+                    cx,
+                    move |this, cx| go(this, &dn, -step, cx),
+                    move |this, cx| go(this, &up, step, cx),
+                )
+                .into_any_element()
+            }
+            (SettingKind::Toggle, Some(v)) => self.toggle_of(sp, v.as_bool(), cx),
+            (_, None) => ui::faint("読み取れません").into_any_element(),
+        };
+        inline(sp, dis, first, control)
+    }
+
+    /// ポーリング実測 (Raw Input) のひとこと。
+    fn poll_live(&self, sp: &SettingSpec) -> Option<String> {
+        if !sp.id.starts_with("polling") {
+            return None;
+        }
+        let st = self.cur()?.poll.clone()?;
+        let v = st.peak_hz.or(st.seg_hz).unwrap_or(st.hz);
+        Some(if !self.last_window_active {
+            "実測: 背面では OS が制限中".to_string()
+        } else if v < 1. {
+            "実測: マウスを動かすと表示".to_string()
+        } else {
+            format!("実測ピーク {v:.0} Hz")
+        })
+    }
+
+    fn toggle_of(&mut self, sp: &SettingSpec, on: bool, cx: &mut Context<Self>) -> AnyElement {
+        let sp = sp.clone();
+        ui::toggle(format!("tg-{}", sp.id), on, cx, move |this, nv, cx| {
+            this.send_setting(&sp, SettingValue::Bool(nv), cx)
+        })
+        .into_any_element()
     }
 
     // ------------------------------------------------------------ セクション
@@ -396,122 +245,60 @@ impl Shell {
         let (title, icon) = section_meta(sec);
         let toggles: Vec<&SettingSpec> = list.iter().filter(|s| matches!(s.kind, SettingKind::Toggle)).collect();
         let others: Vec<&SettingSpec> = list.iter().filter(|s| !matches!(s.kind, SettingKind::Toggle)).collect();
-        let mut body = ui::body().pt(px(6.)).gap(px(4.));
-        if !toggles.is_empty() {
-            let mut grid = div().flex().flex_wrap().gap(px(8.)).pb(px(6.));
-            for sp in toggles {
-                grid = grid.child(self.tile(sp, st, cx));
-            }
-            body = body.child(grid);
+        let mut body = ui::body();
+        let mut first = true;
+        for sp in toggles.into_iter().chain(others) {
+            body = body.child(self.perf_row(sp, st, first, window, cx));
+            first = false;
         }
-        for sp in others.iter() {
-            body = body.child(self.perf_row(sp, st, window, cx));
-        }
-        for (i, a) in actions.iter().enumerate() {
-            body = body.child(self.action_row(a, i == 0 && others.is_empty(), cx));
+        for a in actions {
+            body = body.child(self.action_row(a, first, cx));
+            first = false;
         }
         ui::card_titled(title, icon, None).child(body).into_any_element()
     }
 
-    /// トグルのタイル。
-    fn tile(&mut self, sp: &SettingSpec, st: &DeviceState, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme::pal();
-        let on = st.settings.get(&sp.id).map(|v| v.as_bool());
-        let dis = enabled(sp, st).err();
-        let sp2 = sp.clone();
-        let icon = tile_icon(&sp.id);
-        let k = motion::ease(&format!("tile:{}", sp.id), on == Some(true));
-        div()
-            .id(ElementId::Name(format!("tile-{}", sp.id).into()))
-            .flex_1()
-            .min_w(px(180.))
-            .p(px(12.))
-            .rounded(px(14.))
-            .cursor_pointer()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .bg(theme::mix(theme::alpha(p.faint, 0.06), p.accent_soft, k))
-            .border_1()
-            .border_color(theme::mix(p.hair, theme::alpha(p.accent, 0.7), k))
-            .hover(|s| s.bg(theme::alpha(p.faint, 0.12)))
-            .when(dis.is_some(), |d| d.opacity(0.45))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(ui::icon(icon, 15., if on == Some(true) { p.accent } else { p.sub }))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(p.fg)
-                            .child(sp.label.clone()),
-                    )
-                    .child(div().flex_none().child(match on {
-                        Some(v) => {
-                            let sp3 = sp.clone();
-                            ui::toggle(format!("tg-{}", sp.id), v, cx, move |this, nv, cx| {
-                                this.send_setting(&sp3, SettingValue::Bool(nv), cx)
-                            })
-                            .into_any_element()
-                        }
-                        None => ui::faint("—").into_any_element(),
-                    })),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .line_height(px(15.))
-                    .text_color(if dis.is_some() { p.warn } else { p.faint })
-                    .child(dis.clone().unwrap_or_else(|| sp.help.clone().unwrap_or_default())),
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(v) = on {
-                    this.send_setting(&sp2, SettingValue::Bool(!v), cx);
-                }
-            }))
-            .into_any_element()
-    }
-
-    /// 選択肢・スライダーの行 (ラベル上・操作下の 2 段で、狭いカードでもはみ出さない)。
-    fn perf_row(&mut self, sp: &SettingSpec, st: &DeviceState, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// 設定 1 行。選択肢が多いときだけ 2 段になる。
+    fn perf_row(
+        &mut self,
+        sp: &SettingSpec,
+        st: &DeviceState,
+        first: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let p = theme::pal();
         let dis = enabled(sp, st).err();
         let v = st.settings.get(&sp.id).cloned();
-        let head = div()
-            .flex()
-            .items_baseline()
-            .gap(px(8.))
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(p.fg)
-                    .child(sp.label.clone()),
-            )
-            .child(div().flex_1())
-            .when_some(v.as_ref().and_then(|v| match (&sp.kind, v) {
-                (SettingKind::Slider { step, unit, .. }, SettingValue::Num(n)) => {
-                    Some(ui::fmt_num(*n, *step, unit))
-                }
-                _ => None,
-            }), |d, t| {
-                d.child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.accent)
-                        .child(t),
-                )
-            });
-        let control: AnyElement = match (&sp.kind, v) {
-            (_, None) => ui::faint("読み取れません").into_any_element(),
+        match (&sp.kind, v) {
+            (_, None) => inline(sp, dis, first, ui::faint("読み取れません").into_any_element()),
+            (SettingKind::Toggle, Some(v)) => {
+                let t = self.toggle_of(sp, v.as_bool(), cx);
+                inline(sp, dis, first, t)
+            }
             (SettingKind::Choice { options }, Some(v)) => {
                 let cur = v.as_choice();
+                let sel = options.iter().position(|o| o.value == cur);
+                let labels: Vec<String> = options.iter().map(|o| o.label.clone()).collect();
+                let w = ui::seg_width(&labels, 26.);
+                let (sp2, opts) = (sp.clone(), options.clone());
+                if w <= 440. {
+                    let seg = ui::segmented(
+                        &format!("ch-{}", sp.id),
+                        &labels,
+                        sel.unwrap_or(usize::MAX),
+                        cx,
+                        move |this, i, cx| {
+                            if Some(i) != sel {
+                                this.send_setting(&sp2, SettingValue::Choice(opts[i].value), cx);
+                            }
+                        },
+                    );
+                    if w <= 230. {
+                        return inline(sp, dis, first, seg.w(px(w)).into_any_element());
+                    }
+                    return stacked(sp, dis, first, seg.into_any_element());
+                }
                 let mut chips = div().flex().flex_wrap().gap(px(6.));
                 for o in options {
                     let on = o.value == cur;
@@ -521,14 +308,10 @@ impl Shell {
                             .id(ElementId::Name(format!("ch-{}-{}", sp.id, o.value).into()))
                             .px(px(12.))
                             .py(px(6.))
-                            .rounded(px(9.))
+                            .rounded(px(theme::R_CTRL))
                             .cursor_pointer()
-                            .text_size(px(12.5))
-                            .bg(if on { p.accent_soft } else { theme::alpha(p.faint, 0.07) })
-                            .border_1()
-                            .border_color(if on { p.accent } else { p.hair })
-                            .text_color(if on { p.fg } else { p.sub })
-                            .hover(|s| s.bg(theme::alpha(p.faint, 0.14)))
+                            .text_size(px(theme::T_HEAD))
+                            .map(|d| ui::pick(d, on, cx))
                             .child(o.label.clone())
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if !on {
@@ -537,7 +320,7 @@ impl Shell {
                             })),
                     );
                 }
-                chips.into_any_element()
+                stacked(sp, dis, first, chips.into_any_element())
             }
             (SettingKind::Slider { min, max, step, unit }, Some(v)) => {
                 let (min, max, step) = (*min, *max, *step);
@@ -555,65 +338,31 @@ impl Shell {
                     cx,
                     Rc::new(move |this, nv, cx| this.send_setting(&sp2, SettingValue::Num(nv), cx)),
                 );
-                let mut r = div().flex().items_center().gap(px(12.));
-                if sp.id == "angle_tune" {
-                    // 傾くマウスの絵 (公式と同じく角度をそのまま回転で見せる)。
-                    let rad = cur.to_radians();
-                    r = r.child(
+                let slider = ui::slider(&fid, cur, min, max, step, None, cx, move |this, nv, cx| {
+                    if (nv - cur).abs() >= step * 0.5 {
+                        this.send_setting(&sp3, SettingValue::Num(nv), cx);
+                    }
+                });
+                // 傾くマウスの絵 (公式と同じく角度をそのまま回転で見せる)。
+                let tilt = (sp.id == "angle_tune").then(|| {
+                    ui::icon("mouse", 22., p.fg)
+                        .with_transformation(Transformation::rotate(radians(cur.to_radians())))
+                });
+                let line = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .children(tilt)
+                    .child(div().w(px(150.)).child(slider))
+                    .child(
                         div()
-                            .size(px(40.))
-                            .rounded(px(10.))
-                            .bg(theme::alpha(p.faint, 0.07))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                ui::icon("mouse", 24., p.accent)
-                                    .with_transformation(Transformation::rotate(radians(rad))),
-                            ),
+                            .w(px(72.))
+                            .flex_none()
+                            .child(gpui_kit::component::input::Input::new(&inp)),
                     );
-                }
-                r.child(div().flex_1().min_w_0().child(ui::slider(
-                    &fid,
-                    cur,
-                    min,
-                    max,
-                    step,
-                    None,
-                    cx,
-                    move |this, nv, cx| {
-                        if (nv - cur).abs() >= step * 0.5 {
-                            this.send_setting(&sp3, SettingValue::Num(nv), cx);
-                        }
-                    },
-                )))
-                .child(div().w(px(76.)).flex_none().child(gpui_kit::component::input::Input::new(&inp)))
-                .into_any_element()
+                inline(sp, dis, first, line.into_any_element())
             }
-            (SettingKind::Toggle, Some(v)) => {
-                let sp2 = sp.clone();
-                ui::toggle(format!("pr-{}", sp.id), v.as_bool(), cx, move |this, nv, cx| {
-                    this.send_setting(&sp2, SettingValue::Bool(nv), cx)
-                })
-                .into_any_element()
-            }
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .py(px(12.))
-            .border_t_1()
-            .border_color(p.hair)
-            .child(head)
-            .child(div().when(dis.is_some(), |d| d.opacity(0.4)).child(control))
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(if dis.is_some() { p.warn } else { p.faint })
-                    .child(dis.unwrap_or_else(|| sp.help.clone().unwrap_or_default())),
-            )
-            .into_any_element()
+        }
     }
 
     // ------------------------------------------------------------ 速度連動 DPI
@@ -643,13 +392,10 @@ impl Shell {
                     .id(ElementId::Name(format!("ada-pre-{i}").into()))
                     .px(px(12.))
                     .py(px(6.))
-                    .rounded(px(9.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
-                    .text_size(px(12.5))
-                    .bg(if on { p.accent_soft } else { theme::alpha(p.faint, 0.07) })
-                    .border_1()
-                    .border_color(if on { p.accent } else { p.hair })
-                    .text_color(if on { p.fg } else { p.sub })
+                    .text_size(px(theme::T_HEAD))
+                    .map(|d| ui::pick(d, on, cx))
                     .child(name.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         send(this, AdaptiveCurve { enabled: en, points: pts.clone() }, cx);
@@ -660,11 +406,10 @@ impl Shell {
             div()
                 .px(px(12.))
                 .py(px(6.))
-                .rounded(px(9.))
-                .text_size(px(12.5))
+                .rounded(px(theme::R_CTRL))
+                .text_size(px(theme::T_HEAD))
                 .border_1()
-                .border_color(if cur_preset.is_none() { p.accent } else { p.hair })
-                .bg(if cur_preset.is_none() { p.accent_soft } else { theme::alpha(p.faint, 0.0) })
+                .border_color(if cur_preset.is_none() { p.fg } else { p.hair })
                 .text_color(if cur_preset.is_none() { p.fg } else { p.faint })
                 .child("カスタム"),
         );
@@ -725,7 +470,7 @@ impl Shell {
                     .items_center()
                     .gap(px(8.))
                     .child(pts_tools)
-                    .child(div().flex_1().min_w(px(160.)).text_size(px(11.)).text_color(p.faint).child(format!(
+                    .child(div().flex_1().min_w(px(160.)).text_size(px(theme::T_SMALL)).text_color(p.faint).child(format!(
                         "{n} 点 · 点をドラッグして調整 · {pts_txt}"
                     ))),
             );
@@ -802,7 +547,7 @@ impl Shell {
             .id("ada-plot")
             .relative()
             .h(px(170.))
-            .rounded(px(10.))
+            .rounded(px(theme::R_CTRL))
             .bg(theme::alpha(p.faint, 0.05))
             .border_1()
             .border_color(p.hair)
@@ -905,4 +650,34 @@ impl Shell {
             .child(xlab)
             .child(div().text_size(px(10.)).text_color(p.faint).child("← 遅い     マウスの速度     速い →"))
     }
+}
+
+/// 説明。触れないときは代わりに理由を出す。
+fn help_of(sp: &SettingSpec, dis: &Option<String>) -> Option<Div> {
+    match dis {
+        Some(why) => Some(ui::faint(why.clone()).text_color(theme::pal().warn)),
+        None => sp.help.clone().map(ui::faint),
+    }
+}
+
+/// 左に名前と説明、右に操作。
+fn inline(sp: &SettingSpec, dis: Option<String>, first: bool, control: AnyElement) -> Div {
+    let help = help_of(sp, &dis);
+    let control = div().when(dis.is_some(), |d| d.opacity(0.4)).child(control);
+    ui::row_with(&sp.label, help, control).when(first, |d| d.border_t_0())
+}
+
+/// 上に名前と説明、下に操作 (選択肢が多いとき)。
+fn stacked(sp: &SettingSpec, dis: Option<String>, first: bool, control: AnyElement) -> Div {
+    let help = help_of(sp, &dis);
+    let off = dis.is_some();
+    div()
+        .flex()
+        .flex_col()
+        .pb(px(10.))
+        .when(!first, |d| d.border_t_1().border_color(theme::pal().hair))
+        .child(
+            ui::row_with(&sp.label, help, div()).border_t_0(),
+        )
+        .child(div().when(off, |d| d.opacity(0.4)).child(control))
 }

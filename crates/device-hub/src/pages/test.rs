@@ -237,7 +237,7 @@ impl Shell {
                     .child(
                         div()
                             .w(px(34.))
-                            .text_size(px(11.))
+                            .text_size(px(theme::T_SMALL))
                             .text_color(if on { p.accent } else { p.sub })
                             .child(format!("{:.0}%", b.depth * 100.)),
                     )
@@ -310,13 +310,9 @@ impl Shell {
                 div()
                     .flex_1()
                     .p(px(12.))
-                    .rounded(px(14.))
+                    .rounded(px(theme::R_CARD))
                     .border_1()
-                    .border_color(if warn {
-                        theme::alpha(p.danger, 0.5)
-                    } else {
-                        p.hair
-                    })
+                    .border_color(theme::alpha(p.danger, if warn { 0.6 } else { 0. }))
                     .bg(if flash { p.accent_soft } else { p.ctrl })
                     .flex()
                     .flex_col()
@@ -330,7 +326,7 @@ impl Shell {
                     .when(warn, |d| {
                         d.child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(px(theme::T_SMALL))
                                 .text_color(p.danger)
                                 .child(format!("チャタリング疑い {} 回", s.chatter)),
                         )
@@ -341,16 +337,16 @@ impl Shell {
             .id("test-pad")
             .relative()
             .h(px(220.))
-            .rounded(px(18.))
+            .rounded(px(theme::R_CARD))
             .border_1()
-            .border_color(theme::alpha(p.accent, 0.35))
-            .bg(theme::alpha(p.accent, 0.06))
+            .border_color(p.edge)
+            .bg(p.ctrl)
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .gap(px(6.))
-            .child(ui::icon("mouse-pointer-click", 26., p.accent))
+            .child(ui::icon("mouse-pointer-click", 26., p.sub))
             .child(ui::sub("この枠の中でクリック・ホイール・移動をしてください"))
             .child(ui::faint(format!(
                 "ホイール ↑{} ↓{} · 移動イベント {} /秒 (最大 {}) — 移動の値は OS が間引くので参考値",
@@ -404,8 +400,8 @@ impl Shell {
         let clicks = ui::card_titled("クリック / ホイール テスト", "mouse-pointer-click", Some(reset.into_any_element())).child(
             ui::body()
                 .gap(px(12.))
-                .pt(px(8.))
-                .pb(px(16.))
+                .pt(px(14.))
+                .pb(px(14.))
                 .child(pad)
                 .child(stats)
                 .child(ui::faint(format!(
@@ -476,7 +472,7 @@ impl Shell {
         });
 
         let mut col = ui::body()
-            .pt(px(8.))
+            .pt(px(14.))
             .pb(px(14.))
             .gap(px(6.))
             .child(
@@ -552,7 +548,7 @@ impl Shell {
                 .unwrap_or(0.);
             col = col.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(px(theme::T_SMALL))
                     .text_color(p.accent)
                     .child(format!("計測中 — カーソルは窓内に固定されています。窓の中で速く大きな円を描いてください (残り {left:.1} 秒)")),
             );
@@ -564,7 +560,7 @@ impl Shell {
             if cnt > 0. {
                 line = format!("{line} · 移動量 {cnt:.0}/秒");
             }
-            col = col.child(div().text_size(px(12.)).text_color(p.accent).child(line));
+            col = col.child(div().text_size(px(theme::T_SMALL)).text_color(p.accent).child(line));
         }
         col = col.child(ui::faint(if keyboard {
             "OS に到達したキーボード input report の実測です。キー状態が変わるたびに report が来るため、入力中のみカウントされます (idle 中のポーリングは OS には届きません)。"
@@ -609,7 +605,7 @@ impl Shell {
                         .relative()
                         .w(px(30.))
                         .h(px(h))
-                        .rounded(px(9.))
+                        .rounded(px(theme::R_CTRL))
                         .bg(p.ctrl)
                         .child(
                             div()
@@ -679,7 +675,7 @@ impl Shell {
         .w_full();
         ui::card_titled("ボタンの押下深さ", "activity", None)
             .child(
-                ui::body().gap(px(12.)).pt(px(10.)).pb(px(16.)).child(
+                ui::body().gap(px(12.)).pt(px(14.)).pb(px(14.)).child(
                     div()
                         .flex()
                         .gap(px(24.))
@@ -791,10 +787,8 @@ impl Shell {
             div()
                 .flex_1()
                 .p(px(12.))
-                .rounded(px(14.))
+                .rounded(px(theme::R_CARD))
                 .bg(p.ctrl)
-                .border_1()
-                .border_color(p.hair)
                 .flex()
                 .flex_col()
                 .gap(px(2.))
@@ -804,14 +798,14 @@ impl Shell {
         ui::card_titled("キー入力テスト", "keyboard", Some(reset.into_any_element())).child(
             ui::body()
                 .gap(px(12.))
-                .pt(px(8.))
-                .pb(px(16.))
+                .pt(px(14.))
+                .pb(px(14.))
                 .when(!focused, |d| {
                     d.child(
                         div()
                             .id("keytest-focus")
                             .p(px(10.))
-                            .rounded(px(12.))
+                            .rounded(px(theme::R_CTRL))
                             .cursor_pointer()
                             .bg(theme::alpha(p.warn, 0.12))
                             .border_1()
@@ -874,7 +868,7 @@ impl Shell {
                     d.child(
                         div()
                             .p(px(10.))
-                            .rounded(px(12.))
+                            .rounded(px(theme::R_CTRL))
                             .bg(p.ctrl)
                             .border_1()
                             .border_color(p.hair)

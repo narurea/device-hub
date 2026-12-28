@@ -231,12 +231,12 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .rounded(px(10.))
+                    .rounded(px(theme::R_CTRL))
                     .cursor_pointer()
-                    .when(i == 0, |d| d.bg(p.accent_soft))
+                    .when(i == 0, |d| d.bg(p.ctrl))
                     .hover(|s| s.bg(p.ctrl_hover))
                     .child(ui::icon(it.icon, 15., p.sub))
-                    .child(div().flex_1().text_size(px(13.)).child(it.label))
+                    .child(div().flex_1().text_size(px(theme::T_HEAD)).child(it.label))
                     .child(ui::faint(it.sub))
                     .on_click(cx.listener(move |this, _, w, cx| this.palette_pick(i, w, cx))),
             );

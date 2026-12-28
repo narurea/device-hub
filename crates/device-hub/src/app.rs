@@ -228,6 +228,10 @@ pub struct Popup {
     pub on_pick: CbIdx,
     pub min_w: f32,
     pub born: Instant,
+    /// キーボードで選んでいる項目。
+    pub cursor: Option<usize>,
+    /// 閉じたときにフォーカスを戻す先 (キーボードで開いたときの操作部)。
+    pub back: Option<FocusHandle>,
 }
 
 pub struct Toast {
@@ -605,6 +609,29 @@ impl Shell {
 
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // Tab は「次の操作部へ移る」操作に取られる。取り込みやテストの間はただのキーとして扱う。
+        let shell = cx.weak_entity();
+        cx.intercept_keystrokes(move |e, window, cx| {
+            if e.keystroke.key != "tab" {
+                return;
+            }
+            let taken = shell.update(cx, |this, cx| {
+                let on = this.capturing_keys(window);
+                if on {
+                    let e = KeyDownEvent {
+                        keystroke: e.keystroke.clone(),
+                        is_held: false,
+                        prefer_character_input: false,
+                    };
+                    this.on_key_down(&e, window, cx);
+                }
+                on
+            });
+            if taken.unwrap_or(false) {
+                cx.stop_propagation();
+            }
+        })
+        .detach();
 
         // 常駐: × は窓を隠すだけ (タスクトレイから戻す)。トレイが無いときは普通に閉じる。
         window.on_window_should_close(cx, |window, _cx| {
@@ -1094,8 +1121,12 @@ impl Shell {
         items: Vec<PopItem>,
         min_w: f32,
         on_pick: CbIdx,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // 上下キーを受け取れるよう、フォーカスをいったん本文へ移す。
+        let back = window.focused(cx).filter(|f| *f != self.focus);
+        window.focus(&self.focus, cx);
         let anchor = motion::rect(anchor_id).unwrap_or([200., 200., 160., 32.]);
         self.popup = Some(Popup {
             anchor,
@@ -1103,6 +1134,8 @@ impl Shell {
             on_pick,
             min_w,
             born: Instant::now(),
+            cursor: None,
+            back,
         });
         cx.notify();
     }
@@ -1361,6 +1394,9 @@ impl Shell {
                 return;
             }
         }
+        if self.popup.is_some() && self.popup_key(&e.keystroke.key, window, cx) {
+            return;
+        }
         match e.keystroke.key.as_str() {
             "escape" if self.popup.take().is_some() || self.modal.take().is_some() => {
                 cx.notify();
@@ -1382,6 +1418,47 @@ impl Shell {
             _ => {}
         }
         let _ = window;
+    }
+
+    /// キーを「文字どおりの入力」として受け取っている最中か (取り込み・記録・入力テスト)。
+    fn capturing_keys(&self, window: &Window) -> bool {
+        match &self.modal {
+            Some(Modal::Button { capture: true, .. } | Modal::CaptureKey { .. }) => true,
+            Some(_) => false,
+            None => {
+                self.recording.is_some()
+                    || (self.focus.is_focused(window)
+                        && self.tab == Tab::Test
+                        && matches!(self.route, Route::Device(_)))
+            }
+        }
+    }
+
+    /// ドロップダウンを上下キーと Enter / Space で選ぶ。
+    fn popup_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(pop) = self.popup.as_mut() else {
+            return false;
+        };
+        let n = pop.items.len();
+        let at = pop
+            .cursor
+            .or_else(|| pop.items.iter().position(|i| i.selected));
+        match key {
+            "down" => pop.cursor = Some(at.map_or(0, |i| (i + 1).min(n.saturating_sub(1)))),
+            "up" => pop.cursor = Some(at.map_or(0, |i| i.saturating_sub(1))),
+            "enter" | "space" | "escape" => {
+                let pop = self.popup.take().expect("checked above");
+                if let Some(b) = &pop.back {
+                    window.focus(b, cx);
+                }
+                if let (true, Some(i)) = (key != "escape", at) {
+                    (pop.on_pick)(self, i, window, cx);
+                }
+            }
+            _ => return false,
+        }
+        cx.notify();
+        true
     }
 
     fn on_key_up(&mut self, e: &KeyUpEvent, cx: &mut Context<Self>) {
@@ -1500,7 +1577,7 @@ impl Shell {
 
     fn sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = theme::pal();
-        let mut list = div().flex().flex_col().gap(px(4.));
+        let mut list = div().flex().flex_col().gap(px(2.));
         let mut devices = self.hub.devices.clone();
         devices.sort_by_key(|d| (!d.supported, d.kind != DeviceKind::Mouse, d.name.clone()));
         for d in devices {
@@ -1512,8 +1589,8 @@ impl Shell {
                 div()
                     .px(px(12.))
                     .py(px(10.))
-                    .text_size(px(12.))
-                    .text_color(p.faint)
+                    .text_size(px(theme::T_SMALL))
+                    .text_color(p.sub)
                     .child(if self.hub.scanned {
                         "デバイスが見つかりません"
                     } else {
@@ -1530,98 +1607,61 @@ impl Shell {
             .w(px(theme::SIDEBAR_W))
             .h_full()
             .flex_none()
-            .flex()
-            .flex_col()
-            .rounded(px(26.))
-            .shadow(vec![BoxShadow {
-                color: p.shadow,
-                offset: point(px(0.), px(14.)),
-                blur_radius: px(40.),
-                spread_radius: px(-10.),
-                inset: false,
-            }])
-            .child(glass::surface(glass::Kind::Clear, 26.))
+            .child(glass::surface(glass::Kind::Side, 0.))
             .child(
                 div()
                     .relative()
                     .flex()
                     .flex_col()
                     .size_full()
-                    .pt(px(46.))
-                    .px(px(10.))
-                    .pb(px(10.))
+                    .pt(px(14.))
+                    .px(px(12.))
+                    .pb(px(12.))
                     // ブランド
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(10.))
-                            .px(px(8.))
-                            .pb(px(16.))
+                            .h(px(28.))
+                            .px(px(10.))
+                            .mb(px(12.))
+                            .child(ui::icon("orbit", 18., p.fg))
                             .child(
                                 div()
-                                    .size(px(30.))
-                                    .rounded(px(10.))
-                                    .bg(theme::accent_grad())
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .shadow(vec![BoxShadow {
-                                        color: theme::alpha(p.accent, 0.45),
-                                        offset: point(px(0.), px(6.)),
-                                        blur_radius: px(16.),
-                                        spread_radius: px(-4.),
-                                        inset: false,
-                                    }])
-                                    .child(ui::icon("orbit", 17., p.on_accent)),
+                                    .text_size(px(theme::T_BODY))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(p.fg)
+                                    .child("Device Hub"),
                             )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .child(
-                                        div()
-                                            .text_size(px(15.))
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(p.fg)
-                                            .child("Device Hub"),
-                                    )
-                                    .child(div().text_size(px(10.5)).text_color(p.faint).child(
-                                        if self.hub.demo {
-                                            "デモモード"
-                                        } else {
-                                            "ブラウザ不要の設定ツール"
-                                        },
-                                    )),
-                            ),
+                            .when(self.hub.demo, |d| {
+                                d.child(ui::faint("デモモード").text_color(p.sub))
+                            }),
                     )
                     .child(
-                        div()
-                            .id("side-search")
+                        ui::keyable(div().id("side-search"), cx)
                             .h(px(34.))
-                            .mb(px(6.))
+                            .mb(px(8.))
                             .px(px(10.))
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .rounded(px(11.))
+                            .rounded(px(theme::R_CTRL))
                             .cursor_pointer()
                             .bg(p.ctrl)
-                            .border_1()
-                            .border_color(p.hair)
                             .hover(|s| s.bg(p.ctrl_hover))
-                            .child(ui::icon("search", 14., p.faint))
+                            .child(ui::icon("search", 14., p.sub))
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(12.5))
-                                    .text_color(p.faint)
+                                    .text_size(px(theme::T_HEAD))
+                                    .text_color(p.sub)
                                     .child("検索"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.5))
-                                    .text_color(p.faint)
+                                    .text_size(px(theme::T_SMALL))
+                                    .text_color(p.sub)
                                     .child("Ctrl+K"),
                             )
                             .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx))),
@@ -1692,15 +1732,14 @@ impl Shell {
     ) -> impl IntoElement {
         let p = theme::pal();
         let k = motion::ease(&format!("nav:{id}"), sel);
-        div()
-            .id(SharedString::from(format!("nav-{id}")))
+        ui::keyable(div().id(SharedString::from(format!("nav-{id}"))), cx)
             .relative()
             .h(px(38.))
             .px(px(10.))
             .flex()
             .items_center()
             .gap(px(10.))
-            .rounded(px(12.))
+            .rounded(px(theme::R_CTRL))
             .cursor_pointer()
             .hover(|s| s.bg(p.ctrl))
             .when(k > 0.01, |d| {
@@ -1708,16 +1747,14 @@ impl Shell {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded(px(12.))
-                        .bg(theme::alpha(p.accent, 0.18 * k))
-                        .border_1()
-                        .border_color(theme::alpha(p.accent, 0.28 * k)),
+                        .rounded(px(theme::R_CTRL))
+                        .bg(theme::alpha(p.raised, p.raised.a * k)),
                 )
             })
             .child(ui::icon(icon, 16., if sel { p.accent } else { p.sub }))
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(px(theme::T_HEAD))
                     .font_weight(if sel {
                         FontWeight::SEMIBOLD
                     } else {
@@ -1767,15 +1804,14 @@ impl Shell {
             .session(&d.id)
             .map(|s| s.pending > 0)
             .unwrap_or(false);
-        div()
-            .id(SharedString::from(format!("dev-{}", d.id)))
+        ui::keyable(div().id(SharedString::from(format!("dev-{}", d.id))), cx)
             .relative()
-            .px(px(8.))
-            .py(px(8.))
+            .px(px(10.))
+            .py(px(7.))
             .flex()
             .items_center()
             .gap(px(10.))
-            .rounded(px(14.))
+            .rounded(px(theme::R_CTRL))
             .cursor_pointer()
             .hover(|s| s.bg(p.ctrl))
             .when(k > 0.01, |dv| {
@@ -1783,28 +1819,21 @@ impl Shell {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded(px(14.))
-                        .bg(theme::alpha(p.accent, 0.16 * k))
-                        .border_1()
-                        .border_color(theme::alpha(p.accent, 0.3 * k)),
+                        .rounded(px(theme::R_CTRL))
+                        .bg(theme::alpha(p.raised, p.raised.a * k)),
                 )
             })
-            .child(
-                div()
-                    .size(px(34.))
-                    .rounded(px(11.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(if d.supported {
-                        p.ctrl
-                    } else {
-                        theme::alpha(p.warn, 0.12)
-                    })
-                    .border_1()
-                    .border_color(p.hair)
-                    .child(ui::icon(icon, 17., if sel { p.accent } else { p.fg })),
-            )
+            .child(ui::icon(
+                icon,
+                18.,
+                if !d.supported {
+                    p.warn
+                } else if sel {
+                    p.accent
+                } else {
+                    p.sub
+                },
+            ))
             .child(
                 div()
                     .flex_1()
@@ -1813,8 +1842,12 @@ impl Shell {
                     .flex_col()
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(theme::T_HEAD))
+                            .font_weight(if sel {
+                                FontWeight::SEMIBOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
                             .text_color(p.fg)
                             .whitespace_nowrap()
                             .overflow_hidden()
@@ -1826,8 +1859,8 @@ impl Shell {
                             .flex()
                             .items_center()
                             .gap(px(5.))
-                            .text_size(px(11.))
-                            .text_color(if d.supported { p.faint } else { p.warn })
+                            .text_size(px(theme::T_SMALL))
+                            .text_color(if d.supported { p.sub } else { p.warn })
                             .child(sub)
                             .when(pending, |d| d.child(ui::sync_dot(true))),
                     ),
@@ -1840,10 +1873,10 @@ impl Shell {
                             .flex()
                             .items_center()
                             .gap(px(4.))
-                            .text_size(px(11.))
-                            .text_color(p.faint)
-                            .child(ui::icon("battery", 14., p.faint))
-                            .child(format!("{pc}% · スリープ中"))
+                            .text_size(px(theme::T_SMALL))
+                            .text_color(p.sub)
+                            .child(ui::icon("battery", 14., p.sub))
+                            .child(format!("{pc}%"))
                     } else {
                         ui::battery_pill(pc, ch)
                     })
@@ -1857,11 +1890,10 @@ impl Shell {
                 |dv| {
                     dv.child(
                         div()
-                            .size(px(9.))
+                            .size(px(8.))
+                            .flex_none()
                             .rounded_full()
-                            .bg(p.accent)
-                            .border_2()
-                            .border_color(p.hair),
+                            .bg(p.accent),
                     )
                 },
             )
@@ -1875,27 +1907,26 @@ impl Shell {
         let p = theme::pal();
         let light = theme::is_light();
         let opt = |id: &'static str, icon: &'static str, on: bool, cx: &mut Context<Self>| {
-            div()
-                .id(id)
+            ui::keyable(div().id(id), cx)
                 .flex_1()
                 .h(px(30.))
-                .rounded(px(10.))
+                .rounded(px(theme::R_IN))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .when(on, |d| d.bg(p.ctrl_hover).border_1().border_color(p.edge))
-                .child(ui::icon(icon, 15., if on { p.fg } else { p.faint }))
+                .when(on, |d| d.bg(p.raised))
+                .child(ui::icon(icon, 15., if on { p.fg } else { p.sub }))
                 .on_click(
                     cx.listener(move |this, _, _, cx| this.set_light(id == "theme-light", cx)),
                 )
         };
         div()
-            .mt(px(6.))
+            .mt(px(8.))
             .p(px(3.))
             .flex()
             .gap(px(3.))
-            .rounded(px(13.))
+            .rounded(px(theme::R_CTRL))
             .bg(p.ctrl)
             .child(opt("theme-dark", "moon", !light, cx))
             .child(opt("theme-light", "sun", light, cx))
@@ -1914,11 +1945,32 @@ impl Shell {
     }
 }
 
-/// gpui-component のテーマ色のうち、ガラスの邪魔になる窓枠の色を消す。
+/// gpui-component (入力欄・窓ボタン) の色と丸みを、このアプリの配色に合わせる。
+/// 明暗かアクセントを変えたら呼ぶ。
 pub fn clear_component_chrome(cx: &mut App) {
+    let p = theme::pal();
     let t = Theme::global_mut(cx);
-    t.colors.title_bar = hsla(0., 0., 0., 0.);
-    t.colors.title_bar_border = hsla(0., 0., 0., 0.);
+    let c = &mut t.colors;
+    c.title_bar = hsla(0., 0., 0., 0.);
+    c.title_bar_border = hsla(0., 0., 0., 0.);
+    c.foreground = p.fg;
+    c.muted_foreground = p.faint;
+    c.caret = p.fg;
+    c.ring = p.accent;
+    c.selection = theme::alpha(p.accent, 0.35);
+    // 入力欄: 枠は溝と同じ薄さ。ダークは input から、ライトは background から塗られる。
+    c.input = if p.light {
+        theme::alpha(p.fg, 0.16)
+    } else {
+        theme::alpha(p.fg, 0.14)
+    };
+    c.background = if p.light {
+        theme::hex(0xffffff, 1.)
+    } else {
+        p.solid
+    };
+    t.radius = px(theme::R_CTRL);
+    t.shadow = false;
 }
 
 impl Render for Shell {
@@ -1930,8 +1982,11 @@ impl Render for Shell {
             self.last_window_active = active;
         }
         let wall = wallpaper::current(self.prefs.wallpaper.as_deref());
+        // ダイアログの後ろにある操作部へは Tab で移れないようにする。
+        ui::set_behind_modal(self.modal.is_some());
         let content = self.content(window, cx);
         let sidebar = self.sidebar(cx).into_any_element();
+        ui::set_behind_modal(false);
 
         let mut root = div()
             .id("root")
@@ -1990,16 +2045,25 @@ impl Render for Shell {
                     .inset_0()
                     .flex()
                     .flex_row()
-                    .p(px(12.))
-                    .gap(px(12.))
                     .child(sidebar)
-                    .child(div().flex_1().min_w_0().h_full().relative().child(content)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .relative()
+                            .pt(px(theme::TITLE_H))
+                            .bg(p.solid)
+                            .border_l_1()
+                            .border_color(p.hair)
+                            .child(content),
+                    ),
             )
             // タイトルバー (透明・ドラッグ可能・右端に窓ボタン)
             .child(
                 div().absolute().top_0().left_0().right_0().child(
                     TitleBar::new()
-                        .h(px(40.))
+                        .h(px(theme::TITLE_H))
                         .bg(hsla(0., 0., 0., 0.))
                         .border_0(),
                 ),

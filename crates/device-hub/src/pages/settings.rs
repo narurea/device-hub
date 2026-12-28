@@ -36,6 +36,7 @@ impl Shell {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         theme::set_accent(i as u8);
+                        crate::app::clear_component_chrome(cx);
                         this.prefs.accent = i as u8;
                         this.prefs.save();
                         cx.notify();
@@ -46,7 +47,7 @@ impl Shell {
         let wall = self.prefs.wallpaper.clone();
         let look = ui::card_titled("見た目", "palette", None).child(
             ui::body()
-                .pb(px(12.))
+                .pb(px(8.))
                 .child(ui::row_first(
                     "テーマ",
                     None,
@@ -95,7 +96,7 @@ impl Shell {
                 )
                 .child(ui::row(
                     "Liquid Glass",
-                    Some("オフにすると不透明な面になり、GPU 負荷がさらに下がります"),
+                    Some("サイドバーとダイアログに壁紙を透かします。オフにすると GPU 負荷がさらに下がります"),
                     ui::toggle("glass", theme::glass_on(), cx, |this, on, cx| {
                         theme::set_glass(on);
                         this.prefs.glass = on;
@@ -159,7 +160,7 @@ impl Shell {
         let demo = self.hub.demo;
         let backend = ui::card_titled("デバイス接続", "usb", None).child(
             ui::body()
-                .pb(px(12.))
+                .pb(px(8.))
                 .child(ui::row_first(
                     "モード",
                     Some(if demo {
@@ -209,7 +210,7 @@ impl Shell {
 
         let fw = ui::card_titled("ファームウェア更新", "download", None).child(
             ui::body()
-                .pb(px(12.))
+                .pb(px(8.))
                 .child(ui::row_first(
                     "更新を確認する",
                     Some(
@@ -263,7 +264,7 @@ impl Shell {
         let tray_on = crate::resident::tray_active();
         let resident = ui::card_titled("常駐 (常時起動)", "power", None).child(
             ui::body()
-                .pb(px(12.))
+                .pb(px(8.))
                 .child(ui::row_first(
                     "Windows 起動時に自動で起動",
                     Some("ログイン時にタスクトレイへ常駐して起動します (窓は出しません)。G HUB の代わりに常時動かす想定"),
@@ -318,7 +319,7 @@ impl Shell {
         };
         let ghub = ui::card_titled("他のアプリとの連携", "plug", None).child(
             ui::body()
-                .pb(px(12.))
+                .pb(px(8.))
                 .child(ui::row_first(
                     "G HUB の代わりに電池残量を伝える",
                     Some("G HUB が起動していない間、Stream Deck の「GHub Battery」など G HUB から残量を読むプラグインに答えます。この PC の中だけで動きます"),
@@ -336,7 +337,7 @@ impl Shell {
         let busy = self.app_update_busy;
         let upd = self.app_update.clone();
         let mut update_body = ui::body()
-            .pb(px(12.))
+            .pb(px(8.))
             .child(ui::row_first(
                 "現在のバージョン",
                 Some(match &upd {
@@ -426,7 +427,7 @@ impl Shell {
             ui::body()
                 .pb(px(14.))
                 .gap(px(6.))
-                .pt(px(4.))
+                .pt(px(6.))
                 .child(ui::sub(format!("Device Hub {}", env!("CARGO_PKG_VERSION"))))
                 .child(ui::faint("mouse.fit / hub.xsyd.top / G HUB / MonsGeek の設定をブラウザ・公式アプリなしで行うための個人用ツール。GPUI + Liquid Glass。"))
                 .child(ui::faint("新しいデバイスの追加方法: docs/ADD_DEVICE.md")),
@@ -441,6 +442,9 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap(px(theme::PAGE_GAP))
+                    .w_full()
+                    .max_w(px(theme::PAGE_MAX))
+                    .mx_auto()
                     .p(px(theme::PAGE_PAD))
                     .pt(px(theme::PAGE_TOP))
                     .pb(px(theme::PAGE_BOT))
