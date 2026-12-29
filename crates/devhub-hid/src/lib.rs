@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 pub mod atk;
 /// NZXT Kraken (水冷) の状態読み取り。
 mod kraken;
+mod kraken_lcd;
 #[doc(hidden)]
 pub mod lamzu;
 /// Logitech HID++ 2.0 (G HUB 置換)。診断 example (lgprobe) からも使うので公開。

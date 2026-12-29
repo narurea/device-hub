@@ -66,7 +66,7 @@ impl Shell {
                         DriverKind::Lamzu => "LAMZU Aurora 互換".into(),
                         DriverKind::Logitech => "Logitech HID++ 2.0 (G HUB 置換)".into(),
                         DriverKind::Monsgeek => "MonsGeek RY5088 (app.monsgeek.com 互換)".into(),
-                        DriverKind::Kraken => "NZXT Kraken (読み取りのみ)".into(),
+                        DriverKind::Kraken => "NZXT Kraken (状態の表示と液晶)".into(),
                         DriverKind::Unsupported => "未対応".into(),
                     },
                 ))

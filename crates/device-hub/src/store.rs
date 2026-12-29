@@ -1226,6 +1226,11 @@ fn worker(
                         backend.invalidate(&id);
                         driver = None;
                     }
+                    match (result.is_ok(), aid.as_str(), &file) {
+                        (true, "lcd_image", Some(f)) => crate::lcdlib::add(f),
+                        (true, "lcd_liquid", _) => crate::lcdlib::set_liquid(),
+                        _ => {}
+                    }
                     send(Msg::ActionDone {
                         id: id.clone(),
                         label,

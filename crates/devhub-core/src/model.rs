@@ -236,6 +236,8 @@ pub mod section {
     pub const CONNECTION: &str = "connection";
     /// USB DAC 系のオーディオ設定 (EQ・フィルター・バランス等)。
     pub const AUDIO: &str = "audio";
+    /// 本体の画面 (液晶) の明るさ・向き・表示内容。
+    pub const DISPLAY: &str = "display";
     /// それ以外 (リセット・ファームウェア等)。
     pub const SYSTEM: &str = "system";
 }
@@ -315,6 +317,17 @@ impl SettingSpec {
         self.enabled_when = Some((id.into(), v, note.into()));
         self
     }
+
+    /// 簡易水冷の丸い液晶: 明るさと向き。
+    pub fn lcd() -> Vec<Self> {
+        let turn = ["0°", "90°", "180°", "270°"];
+        let turn = turn.iter().enumerate().map(|(i, l)| ChoiceOpt::new(i as _, *l));
+        vec![
+            Self::slider("lcd_brightness", section::DISPLAY, "明るさ", 0., 100., 1., "%"),
+            Self::choice("lcd_orientation", section::DISPLAY, "向き", turn.collect())
+                .help("画像や GIF は、向きを変えたあとに履歴から選び直してください"),
+        ]
+    }
 }
 
 /// 測定値の種類 (単位と桁を決める)。
@@ -382,6 +395,8 @@ impl SensorSpec {
 /// - `calibrate` … キーボードで `PerfCaps::live_travel` があると、UI は確認ダイアログの代わりに
 ///   **キャリブレーション・ウィザード** を開く (開始で `calibrate` → 全キーの底打ちを `live_travel`
 ///   で見守る → 完了で `calibrate_finish` があれば実行)。
+/// - `lcd_image` … 成功した画像を UI が履歴 (直近 15 個) に残し、そこからも同じ id で呼び直す。
+///   `lcd_liquid` … 本体の標準表示に戻す。UI はどちらを最後に選んだかをプレビューに出す。
 /// - `*_finish` で終わる id … 一覧には出さない (ウィザードの終了処理用)。
 /// - 長い操作は実行中に `HubEvent::Progress` を送ると UI が進捗バーを出す。
 #[derive(Clone, Debug, PartialEq)]
@@ -435,6 +450,23 @@ impl ActionSpec {
         self.file = Some(exts.iter().map(|s| s.to_string()).collect());
         self.save = true;
         self
+    }
+
+    /// 簡易水冷の丸い液晶: 画像を出す・水温の表示に戻す。
+    pub fn lcd() -> Vec<Self> {
+        vec![
+            Self::new("lcd_image", section::DISPLAY, "画像 / GIF を表示")
+                .help("PNG・JPEG・GIF。中央を正方形に切り出して表示します")
+                .confirm(
+                    "選んだ画像をクーラー本体へ送ります。先に NZXT CAM を終了してください。\n\n\
+                     この機種では、画像を何度も続けて送ると本体が応答しなくなることがあると\
+                     報告されています。そのときはパソコンの電源を切り、電源ユニットのスイッチも \
+                     30 秒ほど切ると戻ります。",
+                )
+                .file(&["png", "jpg", "jpeg", "gif"]),
+            Self::new("lcd_liquid", section::DISPLAY, "水温の表示に戻す")
+                .help("本体に入っている標準の表示です"),
+        ]
     }
 }
 

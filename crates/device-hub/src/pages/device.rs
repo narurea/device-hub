@@ -57,6 +57,7 @@ impl Shell {
                 });
                 let content = match self.tab {
                     Tab::Monitor => self.page_monitor(cx).into_any_element(),
+                    Tab::Display => self.page_display(window, cx).into_any_element(),
                     Tab::Dpi => self.page_dpi(window, cx).into_any_element(),
                     Tab::Buttons => self.page_buttons(cx).into_any_element(),
                     Tab::Performance => self.page_performance(window, cx).into_any_element(),

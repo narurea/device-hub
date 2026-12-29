@@ -18,6 +18,7 @@ pub mod cursor;
 pub mod fwstate;
 pub mod glass;
 pub mod keycode;
+pub mod lcdlib;
 pub mod livefx;
 pub mod motion;
 pub mod overlay;

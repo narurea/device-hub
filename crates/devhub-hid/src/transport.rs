@@ -42,6 +42,8 @@ pub struct MockIo {
     pub sent: Vec<Vec<u8>>,
     pub replies: std::collections::VecDeque<Vec<u8>>,
     fail_send: Option<Vec<u8>>,
+    /// 次の `kraken::drain` で応答を捨てない (先に積んだ応答を使うテスト用)。
+    keep_next: bool,
 }
 
 #[allow(dead_code)]
@@ -88,6 +90,14 @@ impl Channel {
     pub fn mock_fail_send(&self, prefix: &[u8]) {
         if let Inner::Mock(m) = &self.inner {
             m.lock().unwrap_or_else(|p| p.into_inner()).fail_send = Some(prefix.to_vec());
+        }
+    }
+
+    /// テスト用: 先に積んだ応答を、次の `recv(0)` 1 回だけ「まだ来ていない」扱いにする。
+    #[cfg(test)]
+    pub fn mock_keep_next_drain(&self) {
+        if let Inner::Mock(m) = &self.inner {
+            m.lock().unwrap_or_else(|p| p.into_inner()).keep_next = true;
         }
     }
 
@@ -165,12 +175,15 @@ impl Channel {
                 Ok(buf[..n].to_vec())
             }
             #[cfg(test)]
-            Inner::Mock(m) => m
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .replies
-                .pop_front()
-                .ok_or_else(|| HubError::Protocol("mock: no reply".into())),
+            Inner::Mock(m) => {
+                let mut io = m.lock().unwrap_or_else(|p| p.into_inner());
+                if timeout_ms == 0 && std::mem::take(&mut io.keep_next) {
+                    return Err(HubError::Protocol("mock: not yet".into()));
+                }
+                io.replies
+                    .pop_front()
+                    .ok_or_else(|| HubError::Protocol("mock: no reply".into()))
+            }
         }
     }
 

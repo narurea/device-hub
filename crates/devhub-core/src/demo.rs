@@ -235,11 +235,14 @@ impl DemoDriver {
         }
     }
 
-    /// 測定値だけを持つ機器 (NZXT Kraken 相当)。
+    /// 測定値と液晶を持つ機器 (NZXT Kraken 相当)。
     fn cooler() -> Self {
         let state = DeviceState {
             profile: ProfileState::default(),
-            settings: BTreeMap::new(),
+            settings: BTreeMap::from([
+                ("lcd_brightness".to_string(), SettingValue::Num(70.)),
+                ("lcd_orientation".to_string(), SettingValue::Choice(0)),
+            ]),
             mouse: None,
             keyboard: None,
             lighting: BTreeMap::new(),
@@ -266,6 +269,8 @@ impl DemoDriver {
             },
             caps: Capabilities {
                 sensors: SensorSpec::cooler(),
+                settings: SettingSpec::lcd(),
+                actions: ActionSpec::lcd(),
                 ..Capabilities::empty()
             },
             state: Mutex::new(state.clone()),
@@ -492,6 +497,8 @@ impl DeviceDriver for DemoDriver {
                     reload: true,
                 });
             }
+            "lcd_image" => "画像を液晶に表示しました (デモ)".to_string(),
+            "lcd_liquid" => "液晶を水温の表示に戻しました (デモ)".to_string(),
             "pair" => "ペアリングモードに入りました (デモ)".to_string(),
             "calibrate" => {
                 "キャリブレーションを開始しました。全キーを底まで押してください (デモ)".to_string()

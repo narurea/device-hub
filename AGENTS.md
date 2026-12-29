@@ -72,8 +72,10 @@ docs/FRONTEND.md        フロントエンドの構造
   `monsgeek.rs` — FUN60 Ultra (RY5088。ライティング・RT・作動点/リリース・上下 DZ・キーマップ・ポーリング・
   KB オプション・キャリブレーション)。PROTOCOL_NOTES §6/§7、読み取り専用診断 example `lgprobe` / `mgprobe`。
 - 追加 (2026-12-29、**実機未検証**): `kraken.rs` — NZXT Kraken 2024 Elite RGB (1e71:3012) の水温・ポンプ/ファン回転数の
-  **読み取りのみ** (`Capabilities::sensors` + `DeviceDriver::sensors` → 状態タブ)。PROTOCOL_NOTES §8、診断 `krakenprobe`。
-  次は液晶 → ポンプ/ファン制御の順 (制御は最低回転数の制限と高温時 100% が必須)。
+  読み取り (`Capabilities::sensors` + `DeviceDriver::sensors` → 状態タブ)。PROTOCOL_NOTES §8、診断 `krakenprobe`。
+  `kraken_lcd.rs` — 液晶の明るさ・向き・画像/GIF (`section::DISPLAY` → 液晶タブ、履歴は `lcdlib.rs`)。
+  **画像を続けて送ると本体が落ちる報告があるので、§8 の (a)〜(d) を崩さない。**
+  次はポンプ/ファン制御 (最低回転数の制限と高温時 100% が必須)。
 
 ## ビルド / 実行
 

@@ -42,6 +42,7 @@ pub enum Route {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
     Monitor,
+    Display,
     Dpi,
     Buttons,
     Performance,
@@ -60,6 +61,7 @@ impl Tab {
     pub fn label(self) -> &'static str {
         match self {
             Tab::Monitor => "状態",
+            Tab::Display => "液晶",
             Tab::Dpi => "DPI",
             Tab::Buttons => "ボタン",
             Tab::Performance => "性能",
@@ -77,6 +79,7 @@ impl Tab {
     pub fn icon(self) -> &'static str {
         match self {
             Tab::Monitor => "activity",
+            Tab::Display => "monitor",
             Tab::Dpi => "crosshair",
             Tab::Buttons => "mouse-pointer-click",
             Tab::Performance => "gauge",
@@ -100,6 +103,7 @@ pub fn tab_of_section(section: &str, keyboard: bool) -> Tab {
         PERFORMANCE | SENSOR | CLICK | MAGNETIC | POWER if !keyboard => Tab::Performance,
         LIGHTING => Tab::Lighting,
         AUDIO => Tab::Audio,
+        DISPLAY => Tab::Display,
         _ => Tab::System,
     }
 }
@@ -109,6 +113,12 @@ pub fn tabs_for(caps: &Capabilities) -> Vec<Tab> {
     let kb = caps.keyboard.is_some();
     if !caps.sensors.is_empty() {
         v.push(Tab::Monitor);
+    }
+    let display = |s: &str| s == section::DISPLAY;
+    if caps.settings.iter().any(|s| display(&s.section))
+        || caps.actions.iter().any(|a| display(&a.section))
+    {
+        v.push(Tab::Display);
     }
     if let Some(m) = &caps.mouse {
         v.push(Tab::Dpi);

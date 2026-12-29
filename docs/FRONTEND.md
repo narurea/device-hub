@@ -19,7 +19,7 @@ src/
     home.rs       デバイス一覧
     device.rs     ヘッダ (名前・接続・プロファイル・同期) + タブ + 読込中/失敗/未対応
     generic.rs    SettingSpec / ActionSpec を section ごとのカードに自動配置
-    monitor.rs    状態 (水温・回転数など `Capabilities::sensors` の表示)
+    monitor.rs    状態 (水温・回転数など `Capabilities::sensors` の表示)・液晶 (`section::DISPLAY`、履歴は lcdlib.rs)
     mouse.rs      DPI ステージ・ボタン割り当て
     keyboard.rs   キーボード図 (共通)・キー割り当て・トリガー (磁気スイッチ / ストロークテスト)
     advanced.rs   高度キー (DKS/MPT/MT/TGL/END/SOCD/RS)
@@ -50,6 +50,7 @@ src/
 | caps | タブ |
 |---|---|
 | sensors | 状態 (窓が見えている間だけ 2 秒ごとに読む) |
+| section `display` | 液晶 (プレビュー・設定・`lcd_image` の履歴) |
 | mouse | DPI, ボタン (buttons があれば), 性能 (performance/sensor/click/magnetic/power の設定があれば) |
 | keyboard | キー割り当て, トリガー (perf), 高度キー (advanced) |
 | lighting / lighting section | ライティング |
