@@ -562,37 +562,8 @@ fn serve(s: TcpStream, shared: &Shared, stop: &AtomicBool) -> Option<()> {
 // ==================================================================== G HUB の検出
 
 /// 本物の G HUB エージェントが動いているか。
-#[cfg(windows)]
 fn ghub_running() -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-        TH32CS_SNAPPROCESS,
-    };
-    // SAFETY: スナップショットのハンドルはこの関数内で閉じ、構造体は dwSize を入れて渡す。
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap == INVALID_HANDLE_VALUE {
-            return false;
-        }
-        let mut e: PROCESSENTRY32W = std::mem::zeroed();
-        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut found = false;
-        let mut ok = Process32FirstW(snap, &mut e) != 0;
-        while ok && !found {
-            let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
-            found =
-                String::from_utf16_lossy(&e.szExeFile[..n]).eq_ignore_ascii_case("lghub_agent.exe");
-            ok = Process32NextW(snap, &mut e) != 0;
-        }
-        CloseHandle(snap);
-        found
-    }
-}
-
-#[cfg(not(windows))]
-fn ghub_running() -> bool {
-    false
+    devhub_core::process::running("lghub_agent.exe")
 }
 
 #[cfg(test)]

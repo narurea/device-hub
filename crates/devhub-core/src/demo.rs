@@ -510,6 +510,7 @@ impl DeviceDriver for DemoDriver {
                 });
             }
             "lcd_image" => "画像を液晶に表示しました (デモ)".to_string(),
+            "lcd_restore" => "前の画像に戻しました (デモ)".to_string(),
             "lcd_liquid" => "液晶を水温の表示に戻しました (デモ)".to_string(),
             "pair" => "ペアリングモードに入りました (デモ)".to_string(),
             "calibrate" => {

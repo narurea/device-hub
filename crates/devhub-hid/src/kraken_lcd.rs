@@ -7,7 +7,7 @@
 //! (1e71:3011) に落ちて電源を抜くまで戻らないという報告がある。そのため
 //! - 置き場所の確保に本体が「OK」と答えたときだけバルクへ流す
 //! - 断られたら全消去して 1 回だけやり直し、それでも駄目なら流さずにやめる
-//! - 送信と送信の間を空ける (`COOLDOWN`、呼び側で守る)
+//! 送信の間隔は空けない (利用者の判断。公式アプリも続けて送る)。
 
 use crate::kraken::{ask, ask_for, drain, lost};
 use crate::transport::Channel;
@@ -21,8 +21,6 @@ use std::time::Duration;
 
 /// 液晶の一辺。
 pub const SIDE: u32 = 640;
-/// 次の画像を送るまで空ける時間。
-pub const COOLDOWN: Duration = Duration::from_secs(15);
 
 /// 本体の画像用メモリ (KiB)。
 const MEMORY: u32 = 24320;
@@ -320,6 +318,12 @@ pub fn open_bulk(vid: u16, pid: u16) -> HubResult<UsbBulk> {
     Ok(UsbBulk(i.endpoint(BULK_OUT).map_err(e)?))
 }
 
+impl Bulk for Box<dyn Bulk> {
+    fn write(&mut self, data: &[u8]) -> HubResult<()> {
+        (**self).write(data)
+    }
+}
+
 impl Bulk for UsbBulk {
     fn write(&mut self, data: &[u8]) -> HubResult<()> {
         self.0
@@ -382,6 +386,29 @@ pub struct Stored {
     pub key: u64,
     index: u8,
     slot: Slot,
+}
+
+impl Stored {
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "key": self.key,
+            "index": self.index,
+            "start": self.slot.start,
+            "size": self.slot.size,
+        })
+    }
+
+    pub fn from_json(v: &serde_json::Value) -> Option<Self> {
+        let n = |k: &str| v[k].as_u64();
+        Some(Self {
+            key: n("key")?,
+            index: n("index").filter(|i| *i < SLOTS as u64)? as u8,
+            slot: Slot {
+                start: n("start")? as u32,
+                size: n("size")? as u32,
+            },
+        })
+    }
 }
 
 /// 前に送った画像がまだ本体にあれば、送り直さずに表示を切り替える。`false` = もう無い。

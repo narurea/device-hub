@@ -20,6 +20,34 @@ pub(crate) fn load(file: &Path, id: &str) -> Value {
     read(file).map_or(Value::Null, |v| v[id].clone())
 }
 
+/// 1 台ぶんの控え。別々の項目を、互いに消さずに書き換える。
+#[derive(Clone)]
+pub(crate) struct Memo {
+    pub file: Option<PathBuf>,
+    pub id: String,
+}
+
+impl Memo {
+    pub fn load(&self) -> Value {
+        self.file
+            .as_ref()
+            .map_or(Value::Null, |f| load(f, &self.id))
+    }
+
+    /// `fields` (JSON のオブジェクト) の項目だけを上書きする。
+    pub fn merge(&self, fields: Value) -> std::io::Result<()> {
+        let file = self.file.as_ref().ok_or(std::io::ErrorKind::NotFound)?;
+        let mut v = self.load();
+        if !v.is_object() {
+            v = json!({});
+        }
+        for (k, x) in fields.as_object().into_iter().flatten() {
+            v[k] = x.clone();
+        }
+        save(file, &self.id, v)
+    }
+}
+
 pub(crate) fn save(file: &Path, id: &str, value: Value) -> std::io::Result<()> {
     let mut all = read(file).unwrap_or_else(|| json!({}));
     all[id] = value;

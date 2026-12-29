@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const SCAN_EVERY: Duration = Duration::from_secs(2);
 pub const BATTERY_EVERY: Duration = Duration::from_secs(60);
@@ -61,6 +61,8 @@ pub enum Msg {
         id: DeviceId,
         label: String,
         result: Result<ActionOutcome, String>,
+        /// 成功してもトーストを出さない (起動時に自動で行う操作)。
+        quiet: bool,
     },
     Battery {
         id: DeviceId,
@@ -199,6 +201,8 @@ pub struct Session {
     pub read_notify: bool,
     /// 裏での開き直し中 — 同じ失敗を何度もトーストに出さない。
     retrying: bool,
+    /// 開き始めた時刻。
+    born: Instant,
     /// 実測の input report レート。Raw Input で計測、UI が定期的に取得。
     /// 平均 Hz・区間レート・ピーク・間隔統計・移動量上限を含む (docs/POLLING_RATE.md)。
     pub poll: Option<rawinput::PollStats>,
@@ -230,6 +234,8 @@ pub struct Hub {
     pub fw_native: bool,
     /// 「今すぐ確認」で飛ばしたチェック — 結果を必ずトーストで報告する。
     fw_pending: HashSet<DeviceId>,
+    /// 液晶を前の画像に戻し終えた (または利用者が先に選んだ) デバイス。
+    lcd_done: HashSet<DeviceId>,
     out: UnboundedSender<Msg>,
     scanning: Arc<AtomicBool>,
 }
@@ -265,6 +271,7 @@ impl Hub {
             fw_enabled: true,
             fw_native: false,
             fw_pending: HashSet::new(),
+            lcd_done: HashSet::new(),
             out,
             scanning: Arc::new(AtomicBool::new(false)),
         }
@@ -359,6 +366,7 @@ impl Hub {
                 sensors_err: None,
                 read_notify: notify,
                 retrying: false,
+                born: Instant::now(),
                 switching_profile: false,
                 switch_failed: false,
                 submit_seq: 0,
@@ -437,6 +445,9 @@ impl Hub {
     }
 
     pub fn run_action(&mut self, id: &DeviceId, action: &str, label: &str, file: Option<PathBuf>) {
+        if action.starts_with("lcd_") {
+            self.lcd_done.insert(id.clone());
+        }
         if let Some(s) = self.sessions.get_mut(id) {
             s.running = Some(label.to_string());
             let _ = s.tx.send(Job::Action {
@@ -444,6 +455,36 @@ impl Hub {
                 label: label.into(),
                 file,
             });
+        }
+    }
+
+    /// 液晶を持つデバイスに、最後に選んだ画像を戻す。アプリの起動 1 回につき 1 台 1 度だけで、
+    /// 開いてから少し待つ (公式アプリも同時に起動するなら、先に動き出すのを見てから決める)。利用者が先に選んだら何もしない。
+    /// `shown` = 最後に選んだ画像 (水温の表示なら None)。
+    pub fn restore_lcd(&mut self, shown: impl Fn() -> Option<PathBuf>) {
+        const WAIT: Duration = Duration::from_secs(20);
+        let due = |s: &&Session| {
+            s.ready()
+                && s.running.is_none()
+                && s.born.elapsed() >= WAIT
+                && !self.lcd_done.contains(&s.id)
+                && s.caps
+                    .as_ref()
+                    .is_some_and(|c| c.actions.iter().any(|a| a.id == "lcd_image"))
+        };
+        let ids: Vec<DeviceId> = self
+            .sessions
+            .values()
+            .filter(due)
+            .map(|s| s.id.clone())
+            .collect();
+        for id in ids {
+            match shown() {
+                Some(f) => self.run_action(&id, "lcd_restore", "前の画像に戻す", Some(f)),
+                None => {
+                    self.lcd_done.insert(id);
+                }
+            }
         }
     }
 
@@ -886,13 +927,21 @@ impl Hub {
                 }
                 None
             }
-            Msg::ActionDone { id, label, result } => {
+            Msg::ActionDone {
+                id,
+                label,
+                result,
+                quiet,
+            } => {
                 let s = self.sessions.get_mut(&id)?;
                 s.running = None;
                 match result {
                     Ok(o) => {
                         if o.reload {
                             send_read(s);
+                        }
+                        if quiet {
+                            return None;
                         }
                         Some((
                             o.message
@@ -1258,6 +1307,7 @@ fn worker(
                         id: id.clone(),
                         label,
                         result,
+                        quiet: aid == "lcd_restore",
                     })
                 }
                 Job::Battery => match driver.as_ref().map(|d| d.battery()) {
@@ -2041,6 +2091,52 @@ mod worker_queue_tests {
             filter: PeqFilter::Peak,
         }]);
         assert!(state_compatible(&caps, &peq).is_err());
+    }
+
+    /// 前の画像に戻すのは、開いて少し待ってから 1 度だけ。利用者が先に選んだら何もしない。
+    #[test]
+    fn last_picture_is_restored_once_after_a_wait() {
+        let backend: Arc<dyn HubBackend> = Arc::new(devhub_core::demo::DemoHub::new());
+        let list = backend.scan().unwrap();
+        let id = list.iter().find(|d| d.kind == DeviceKind::Cooler).unwrap();
+        let id = id.id.clone();
+        let start = || {
+            let (tx, mut rx) = futures::channel::mpsc::unbounded::<Msg>();
+            let mut hub = Hub::new(backend.clone(), tx);
+            hub.devices = list.clone();
+            hub.open(&id, false);
+            let ready = |h: &Hub| h.session(&id).is_some_and(|s| s.ready());
+            assert!(drain_until(&mut hub, &mut rx, Duration::from_secs(5), ready));
+            (hub, rx)
+        };
+        let old = Instant::now() - Duration::from_secs(60);
+        let pic = || Some(PathBuf::from("a.png"));
+        let running = |h: &Hub| h.session(&id).unwrap().running.is_some();
+
+        let (mut hub, mut rx) = start();
+        hub.restore_lcd(pic);
+        assert!(!running(&hub), "待たずに送った");
+        hub.sessions.get_mut(&id).unwrap().born = old;
+        hub.restore_lcd(pic);
+        assert!(running(&hub));
+        let done = |h: &Hub| !running(h);
+        assert!(drain_until(&mut hub, &mut rx, Duration::from_secs(5), done));
+        hub.restore_lcd(pic);
+        assert!(!running(&hub), "2 度送った");
+
+        // 先に「水温の表示に戻す」を押していた。
+        let (mut hub, mut rx) = start();
+        hub.run_action(&id, "lcd_liquid", "x", None);
+        assert!(drain_until(&mut hub, &mut rx, Duration::from_secs(5), done));
+        hub.sessions.get_mut(&id).unwrap().born = old;
+        hub.restore_lcd(pic);
+        assert!(!running(&hub));
+
+        // 最後に選んだのが水温の表示。
+        let (mut hub, _rx) = start();
+        hub.sessions.get_mut(&id).unwrap().born = old;
+        hub.restore_lcd(|| None);
+        assert!(!running(&hub));
     }
 
     /// 1 台目のハンドルは死んでいて、開き直すと読める水冷 (スリープ復帰の再現)。

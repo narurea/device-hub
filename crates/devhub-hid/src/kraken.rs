@@ -5,13 +5,15 @@
 //! 安全な表を送る。照明を変える命令は送らない。
 
 use crate::kraken_lcd as lcd;
-use crate::saved;
+use crate::saved::{self, Memo};
 use crate::transport::Channel;
 use devhub_core::backend::*;
 use devhub_core::cooling::{self, Choice, Part};
 use devhub_core::model::*;
+use devhub_core::process;
+use serde_json::json;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -28,21 +30,23 @@ const SETTLE: Duration = Duration::from_secs(5);
 pub struct KrakenDriver {
     ch: Channel,
     info: DeviceInfo,
-    /// 最後に画像を送り終えた時刻 (続けて送らないため)。
-    last_upload: Mutex<Option<Instant>>,
     /// 本体のメモリに残っている画像の控え。
     stored: Mutex<Vec<lcd::Stored>>,
     cool: Mutex<Cool>,
+    memo: Memo,
+    /// 液晶の明るさと向きを戻したか (開いてから 1 回だけ)。
+    lcd_ready: Mutex<bool>,
 }
+
+/// この公式アプリと同時に画像を送ると、本体が落ちるおそれがある。
+const OFFICIAL_APP: &str = "NZXT CAM.exe";
 
 /// ポンプ/ファンの設定。本体から読み戻せず、電源ユニットを切ると本体側は消えるので、
 /// 控えを取っておき、開いたときに 1 回だけ送り直す。
 struct Cool {
     pump: Choice,
     fan: Choice,
-    /// 控えの置き場所と、その中のこの機器の名前。
-    file: Option<PathBuf>,
-    key: String,
+    memo: Memo,
     /// このハンドルで出力の表を送ったか。
     started: bool,
     /// 開いた直後の送り直しが済んだか。
@@ -50,10 +54,8 @@ struct Cool {
 }
 
 impl Cool {
-    fn load(file: Option<PathBuf>, key: String) -> Self {
-        let v = file
-            .as_ref()
-            .map_or(serde_json::Value::Null, |f| saved::load(f, &key));
+    fn load(memo: Memo) -> Self {
+        let v = memo.load();
         let choice = |part: Part| {
             let mut s = BTreeMap::new();
             if let Some(m) = v[part.mode_id()].as_i64() {
@@ -67,8 +69,7 @@ impl Cool {
         Self {
             pump: choice(Part::Pump),
             fan: choice(Part::Fan),
-            file,
-            key,
+            memo,
             started: false,
             restored: false,
         }
@@ -82,21 +83,17 @@ impl Cool {
     }
 
     fn save(&self) -> HubResult<()> {
-        let v = serde_json::json!({
+        let v = json!({
             "pump_mode": self.pump.mode,
             "pump_fixed": self.pump.fixed,
             "fan_mode": self.fan.mode,
             "fan_fixed": self.fan.fixed,
         });
-        self.file
-            .as_ref()
-            .ok_or_else(|| "保存先がありません".to_string())
-            .and_then(|f| saved::save(f, &self.key, v).map_err(|e| e.to_string()))
-            .map_err(|e| {
-                HubError::Protocol(format!(
-                    "設定は変わりましたが、控えを保存できません。電源を切ると元に戻ります ({e})"
-                ))
-            })
+        self.memo.merge(v).map_err(|e| {
+            HubError::Protocol(format!(
+                "設定は変わりましたが、控えを保存できません。電源を切ると元に戻ります ({e})"
+            ))
+        })
     }
 
     /// 出力の表を送る。本体は返事をしない。
@@ -205,14 +202,11 @@ pub fn open(dev: hidapi::HidDevice, mut info: DeviceInfo) -> HubResult<KrakenDri
     let ch = Channel::open(dev, REPORT_LEN, REPORT_LEN);
     // 版が読めなくても監視はできるので、失敗しても開く。
     info.firmware = ask(&ch, FW_REQ, &[0x01]).ok().and_then(|r| firmware(&r));
-    let key = info.serial.clone().unwrap_or_else(|| info.id.0.clone());
-    Ok(KrakenDriver {
-        cool: Mutex::new(Cool::load(saved::file("kraken.json"), key)),
-        ch,
-        info,
-        last_upload: Mutex::new(None),
-        stored: Mutex::new(vec![]),
-    })
+    let memo = Memo {
+        file: saved::file("kraken.json"),
+        id: info.serial.clone().unwrap_or_else(|| info.id.0.clone()),
+    };
+    Ok(KrakenDriver::new(ch, info, memo))
 }
 
 /// `[req, args…]` を送り、その応答 `[req + 1, args[0], …]` を待つ。別の応答は読み飛ばす。
@@ -312,7 +306,8 @@ impl DeviceDriver for KrakenDriver {
     fn read(&self) -> HubResult<DeviceState> {
         self.sensors()?;
         // 液晶が答えなくても、水温と回転数は見られるようにする。
-        let mut settings = lcd::info(&self.ch)
+        let mut settings = self
+            .lcd_info()
             .map(|(b, o)| lcd_state(b, o))
             .unwrap_or_default();
         let mut cool = self.cool.lock().unwrap_or_else(|p| p.into_inner());
@@ -349,7 +344,11 @@ impl DeviceDriver for KrakenDriver {
             "lcd_orientation" => (b, value.as_choice().clamp(0, 3) as u8),
             _ => return Err(HubError::Unsupported("設定の変更")),
         };
-        lcd::set_info(&self.ch, b, o)
+        lcd::set_info(&self.ch, b, o)?;
+        let _ = self
+            .memo
+            .merge(json!({"lcd_brightness": b, "lcd_orientation": o}));
+        Ok(())
     }
 
     fn run_action(&self, id: &str, file: Option<&Path>) -> HubResult<ActionOutcome> {
@@ -361,7 +360,16 @@ impl DeviceDriver for KrakenDriver {
             }
             "lcd_image" => {
                 let path = file.ok_or(HubError::Invalid("画像が選ばれていません".into()))?;
-                self.show_picture(path)?
+                self.show_picture(path, false, || self.open_bulk())?
+            }
+            "lcd_restore" => {
+                let path = file.ok_or(HubError::Invalid("画像が選ばれていません".into()))?;
+                if process::running(OFFICIAL_APP) {
+                    return Err(HubError::Protocol(
+                        "NZXT CAM が動いているので、自動では戻しません".into(),
+                    ));
+                }
+                self.show_picture(path, true, || self.open_bulk())?
             }
             _ => return Err(HubError::Unsupported("この操作")),
         };
@@ -381,30 +389,86 @@ impl DeviceDriver for KrakenDriver {
 }
 
 impl KrakenDriver {
-    fn show_picture(&self, path: &Path) -> HubResult<String> {
+    fn new(ch: Channel, info: DeviceInfo, memo: Memo) -> Self {
+        Self {
+            ch,
+            info,
+            stored: Mutex::new(vec![]),
+            cool: Mutex::new(Cool::load(memo.clone())),
+            memo,
+            lcd_ready: Mutex::new(false),
+        }
+    }
+
+    fn open_bulk(&self) -> HubResult<Box<dyn lcd::Bulk>> {
+        Ok(Box::new(lcd::open_bulk(self.info.vid, self.info.pid)?))
+    }
+
+    /// 液晶の明るさと向き。開いて最初の 1 回は、このアプリで選んだ値に戻してから返す
+    /// (電源を切ると本体が忘れるかもしれないため)。
+    fn lcd_info(&self) -> HubResult<(u8, u8)> {
+        let now = lcd::info(&self.ch)?;
+        let mut ready = self.lcd_ready.lock().unwrap_or_else(|p| p.into_inner());
+        if std::mem::replace(&mut *ready, true) {
+            return Ok(now);
+        }
+        let v = self.memo.load();
+        let get =
+            |k: &str, max: u64, or: u8| v[k].as_u64().filter(|n| *n <= max).map_or(or, |n| n as u8);
+        let want = (
+            get("lcd_brightness", 100, now.0),
+            get("lcd_orientation", 3, now.1),
+        );
+        if want != now {
+            lcd::set_info(&self.ch, want.0, want.1)?;
+        }
+        Ok(want)
+    }
+
+    /// 画像を液晶に出す。`auto` = 利用者の操作ではなく、アプリの起動時に前の画像へ戻す。
+    fn show_picture(
+        &self,
+        path: &Path,
+        auto: bool,
+        open: impl FnOnce() -> HubResult<Box<dyn lcd::Bulk>>,
+    ) -> HubResult<String> {
         drain(&self.ch);
-        let (_, orientation) = lcd::info(&self.ch)?;
+        let (_, orientation) = self.lcd_info()?;
         let key = picture_key(path, orientation)?;
         let mut stored = self.stored.lock().unwrap_or_else(|p| p.into_inner());
+        if auto {
+            let v = self.memo.load();
+            // 前の起動で送った画像が本体に残っていれば、送らずに切り替えるだけ。
+            let last = lcd::Stored::from_json(&v["lcd_last"]).filter(|s| s.key == key);
+            if last.is_some_and(|s| lcd::show_stored(&self.ch, &s).unwrap_or(false)) {
+                return Ok("前の画像に戻しました".into());
+            }
+            // 前に自動で送ったときに最後まで行かなかったなら、起動のたびに繰り返さない。
+            if v["lcd_auto_failed"] == true {
+                return Err(HubError::Protocol(
+                    "前に自動で戻せなかったので、送るのを止めています。\
+                     履歴から画像を選び直すと、次の起動から自動で戻します"
+                        .into(),
+                ));
+            }
+        }
         if let Some(i) = stored.iter().position(|s| s.key == key) {
             if lcd::show_stored(&self.ch, &stored[i])? {
+                self.remember(&stored[i]);
                 return Ok("液晶の表示を切り替えました".into());
             }
             stored.remove(i);
         }
-        let mut last = self.last_upload.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(wait) = last.and_then(|t| lcd::COOLDOWN.checked_sub(t.elapsed())) {
-            return Err(HubError::Protocol(format!(
-                "続けて送ると本体に負担がかかります。あと {} 秒待ってください",
-                wait.as_secs() + 1
-            )));
-        }
         let pic = lcd::prepare(path, orientation)?;
         // 口が開けないなら、本体の画像メモリには触らない。
-        let mut bulk = lcd::open_bulk(self.info.vid, self.info.pid)?;
-        let sent = lcd::upload(&self.ch, &mut bulk, &pic, key, &mut stored);
-        *last = Some(Instant::now());
-        sent?;
+        let mut bulk = open()?;
+        if auto {
+            // 印を残せないなら送らない (落ちたときに、次の起動でまた送ってしまう)。
+            self.memo
+                .merge(json!({"lcd_auto_failed": true}))
+                .map_err(|e| HubError::Protocol(format!("控えを保存できません ({e})")))?;
+        }
+        lcd::upload(&self.ch, &mut bulk, &pic, key, &mut stored)?;
         // 送った直後に落ちていないか確かめる。
         std::thread::sleep(Duration::from_millis(500));
         drain(&self.ch);
@@ -415,11 +479,23 @@ impl KrakenDriver {
                     .into(),
             )
         })?;
+        if let Some(s) = stored.last() {
+            self.remember(s);
+        }
         Ok(match (pic.animated(), pic.step) {
             (false, _) => "画像を液晶に表示しました".into(),
             (true, 1) => "GIF を液晶に表示しました".into(),
             (true, n) => format!("GIF を表示しました (長いのでコマを 1/{n} に減らしました)"),
         })
+    }
+}
+
+impl KrakenDriver {
+    /// 表示できた画像の置き場所を控える。失敗しても、次の起動で送り直すだけ。
+    fn remember(&self, s: &lcd::Stored) {
+        let _ = self
+            .memo
+            .merge(json!({"lcd_last": s.to_json(), "lcd_auto_failed": false}));
     }
 }
 
@@ -451,6 +527,8 @@ fn lcd_state(brightness: u8, orientation: u8) -> BTreeMap<String, SettingValue> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+    use std::sync::Arc;
 
     /// 水温 24.3°C / ポンプ 873rpm 20% / ファン停止。
     fn reply() -> Vec<u8> {
@@ -500,6 +578,13 @@ mod tests {
         r
     }
 
+    fn memo(file: &Path, id: &str) -> Memo {
+        Memo {
+            file: Some(file.to_path_buf()),
+            id: id.into(),
+        }
+    }
+
     const NOW: Duration = Duration::ZERO;
 
     /// 何も選んでいなければ 1 バイトも送らない。
@@ -507,7 +592,7 @@ mod tests {
     fn untouched_cooling_is_never_written() {
         let ch = Channel::mock();
         let file = temp_file("none");
-        let mut c = Cool::load(Some(file.clone()), "a".into());
+        let mut c = Cool::load(memo(&file, "a"));
         c.restore(&ch).unwrap();
         let v = SettingValue::Num(80.);
         c.apply(&ch, Part::Pump, "pump_fixed", &v, NOW).unwrap();
@@ -519,7 +604,7 @@ mod tests {
     fn chosen_mode_is_sent_checked_saved_and_restored() {
         let file = temp_file("mode");
         let ch = Channel::mock();
-        let mut c = Cool::load(Some(file.clone()), "a".into());
+        let mut c = Cool::load(memo(&file, "a"));
         ch.mock_keep_next_drain();
         ch.mock_reply(&status_of(30, 1900, 60, 40));
         let v = SettingValue::Choice(cooling::mode::QUIET);
@@ -535,16 +620,14 @@ mod tests {
 
         // 開き直すと、選んだ方だけを 1 回送る。
         let ch = Channel::mock();
-        let mut c = Cool::load(Some(file.clone()), "a".into());
+        let mut c = Cool::load(memo(&file, "a"));
         c.restore(&ch).unwrap();
         c.restore(&ch).unwrap();
         assert_eq!(ch.mock_sent().len(), 3);
         assert_eq!(ch.mock_sent()[2], want);
         // 別の機器には送らない。
         let ch = Channel::mock();
-        Cool::load(Some(file.clone()), "b".into())
-            .restore(&ch)
-            .unwrap();
+        Cool::load(memo(&file, "b")).restore(&ch).unwrap();
         assert!(ch.mock_sent().is_empty());
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
@@ -553,7 +636,7 @@ mod tests {
     fn fan_uses_its_own_channel() {
         let file = temp_file("fan");
         let ch = Channel::mock();
-        let mut c = Cool::load(Some(file.clone()), "a".into());
+        let mut c = Cool::load(memo(&file, "a"));
         ch.mock_keep_next_drain();
         ch.mock_reply(&status_of(30, 1900, 60, 63));
         let v = SettingValue::Choice(cooling::mode::PERFORMANCE);
@@ -571,7 +654,7 @@ mod tests {
         ] {
             let file = temp_file(&format!("bad{}", r[19]));
             let ch = Channel::mock();
-            let mut c = Cool::load(Some(file.clone()), "a".into());
+            let mut c = Cool::load(memo(&file, "a"));
             ch.mock_keep_next_drain();
             ch.mock_reply(&r);
             let v = SettingValue::Choice(cooling::mode::QUIET);
@@ -589,13 +672,148 @@ mod tests {
         let v = serde_json::json!({"pump_mode": 4, "pump_fixed": 0, "fan_mode": "x"});
         saved::save(&file, "a", v).unwrap();
         let ch = Channel::mock();
-        let mut c = Cool::load(Some(file.clone()), "a".into());
+        let mut c = Cool::load(memo(&file, "a"));
         c.restore(&ch).unwrap();
         let sent = ch.mock_sent();
         assert_eq!(sent.len(), 3);
         assert!(sent[2][4..].iter().all(|d| *d >= cooling::PUMP_MIN));
         assert_eq!(sent[2][43], 100);
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    /// 液晶の本体のふり。画像は `slots` に置かれ、向き・明るさは `lcd` に入る。
+    #[derive(Default)]
+    struct Fake {
+        slots: [Option<[u8; 4]>; 16],
+        lcd: (u8, u8),
+        shown: Option<u8>,
+        reserved: usize,
+    }
+
+    fn driver(fake: &Arc<Mutex<Fake>>, file: &Path) -> KrakenDriver {
+        let ch = Channel::mock();
+        let f = fake.clone();
+        ch.mock_answer(move |s| {
+            let mut f = f.lock().unwrap();
+            let mut r = vec![0u8; REPORT_LEN];
+            (r[0], r[1], r[14]) = (s[0] + 1, s[1], 1);
+            match s[..2] {
+                [0x74, 1] => return Some(status_of(30, 1900, 60, 40)),
+                [0x30, 1] => (r[0x18], r[0x1A]) = f.lcd,
+                [0x30, 2] => {
+                    f.lcd = (s[3], s[7]);
+                    return None;
+                }
+                [0x30, 4] => {
+                    if let Some(at) = f.slots[s[2] as usize] {
+                        r[15] = 1;
+                        r[17..21].copy_from_slice(&at);
+                    }
+                }
+                [0x32, 1] => {
+                    f.reserved += 1;
+                    f.slots[s[2] as usize] = Some([s[4], s[5], s[6], s[7]]);
+                }
+                [0x32, 2] => f.slots[s[2] as usize] = None,
+                [0x36, 2] | [0x70, _] => return None,
+                [0x38, 1] => f.shown = (s[2] == 4).then_some(s[3]),
+                _ => {}
+            }
+            Some(r)
+        });
+        let hub = devhub_core::demo::DemoHub::new();
+        let info = hub.scan().unwrap().remove(0);
+        KrakenDriver::new(ch, info, memo(file, "a"))
+    }
+
+    struct Sink(bool);
+    impl lcd::Bulk for Sink {
+        fn write(&mut self, _: &[u8]) -> HubResult<()> {
+            self.0.then_some(()).ok_or_else(|| HubError::Io("x".into()))
+        }
+    }
+
+    #[test]
+    fn last_picture_comes_back_with_at_most_one_upload() {
+        let file = temp_file("lcd");
+        let dir = file.parent().unwrap();
+        std::fs::create_dir_all(dir).unwrap();
+        let pic = dir.join("a.png");
+        image::RgbImage::from_pixel(4, 4, image::Rgb([9, 9, 9]))
+            .save(&pic)
+            .unwrap();
+        let good = || Ok(Box::new(Sink(true)) as Box<dyn lcd::Bulk>);
+        let bad = || Ok(Box::new(Sink(false)) as Box<dyn lcd::Bulk>);
+        let never = || -> HubResult<Box<dyn lcd::Bulk>> { panic!("送ってはいけない") };
+        let fake = Arc::new(Mutex::new(Fake {
+            lcd: (70, 0),
+            ..Default::default()
+        }));
+        let count = || fake.lock().unwrap().reserved;
+
+        let d = driver(&fake, &file);
+        let turn = |d: &KrakenDriver| {
+            d.apply(&Change::Setting {
+                id: "lcd_orientation".into(),
+                value: SettingValue::Choice(1),
+            })
+        };
+        turn(&d).unwrap();
+        d.show_picture(&pic, false, good).unwrap();
+        assert_eq!((count(), fake.lock().unwrap().shown), (1, Some(0)));
+
+        // 別の画像を、間を空けずに続けて送れる。前の画像に戻すときは送り直さない。
+        let other = dir.join("b.png");
+        image::RgbImage::from_pixel(4, 4, image::Rgb([1, 2, 3]))
+            .save(&other)
+            .unwrap();
+        d.show_picture(&other, false, good).unwrap();
+        assert_eq!((count(), fake.lock().unwrap().shown), (2, Some(1)));
+        d.show_picture(&pic, false, never).unwrap();
+        assert_eq!((count(), fake.lock().unwrap().shown), (2, Some(0)));
+
+        // アプリだけ入れ直した: 本体に残っているので送らない。
+        fake.lock().unwrap().shown = None;
+        driver(&fake, &file)
+            .show_picture(&pic, true, never)
+            .unwrap();
+        assert_eq!((count(), fake.lock().unwrap().shown), (2, Some(0)));
+
+        // 電源が切れて本体が全部忘れた: 明るさ・向きを戻してから 1 回だけ送る。
+        let forget = || {
+            *fake.lock().unwrap() = Fake {
+                lcd: (50, 0),
+                ..Default::default()
+            }
+        };
+        forget();
+        driver(&fake, &file).show_picture(&pic, true, good).unwrap();
+        assert_eq!(fake.lock().unwrap().lcd, (70, 1));
+        assert_eq!((count(), fake.lock().unwrap().shown), (1, Some(0)));
+
+        // 口が開けないだけなら何も送っていないので、次の起動でまた試す。
+        forget();
+        let busy = || Err(HubError::Io("busy".into()));
+        assert!(driver(&fake, &file).show_picture(&pic, true, busy).is_err());
+        assert_eq!(count(), 0);
+
+        // 送っている途中で失敗したら、次の起動からは自動で送らない。
+        assert!(driver(&fake, &file).show_picture(&pic, true, bad).is_err());
+        forget();
+        let e = driver(&fake, &file)
+            .show_picture(&pic, true, never)
+            .unwrap_err();
+        assert!(e.to_string().contains("止めています"), "{e}");
+        assert_eq!(count(), 0);
+        // 利用者が選び直して成功すれば、また自動で戻す。
+        driver(&fake, &file)
+            .show_picture(&pic, false, good)
+            .unwrap();
+        forget();
+        driver(&fake, &file).show_picture(&pic, true, good).unwrap();
+        // ポンプ/ファンの控えと混ざらない。
+        assert_eq!(memo(&file, "a").load()["lcd_orientation"], 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

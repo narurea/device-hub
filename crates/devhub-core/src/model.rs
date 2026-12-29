@@ -431,6 +431,8 @@ impl SensorSpec {
 ///   で見守る → 完了で `calibrate_finish` があれば実行)。
 /// - `lcd_image` … 成功した画像を UI が履歴 (直近 15 個) に残し、そこからも同じ id で呼び直す。
 ///   `lcd_liquid` … 本体の標準表示に戻す。UI はどちらを最後に選んだかをプレビューに出す。
+///   `lcd_restore` … 一覧には出さない (`lcd_image` を持つドライバが受ける)。UI がアプリの起動 1 回につき
+///   1 度だけ、最後に選んだ画像で呼ぶ。本体に残っていれば切り替えるだけ、無ければ送り直す。
 /// - `*_finish` で終わる id … 一覧には出さない (ウィザードの終了処理用)。
 /// - 長い操作は実行中に `HubEvent::Progress` を送ると UI が進捗バーを出す。
 #[derive(Clone, Debug, PartialEq)]

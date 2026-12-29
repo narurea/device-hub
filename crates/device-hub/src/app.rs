@@ -516,6 +516,8 @@ impl Shell {
                             this.hub.poll_battery();
                             this.hub.retry_sensors();
                         }
+                        this.hub
+                            .restore_lcd(|| crate::lcdlib::shown().map(|e| e.file));
                         if !this.offscreen() {
                             this.hub.poll_sensors();
                         }

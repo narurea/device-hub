@@ -44,6 +44,9 @@ pub struct MockIo {
     fail_send: Option<Vec<u8>>,
     /// 次の `kraken::drain` で応答を捨てない (先に積んだ応答を使うテスト用)。
     keep_next: bool,
+    /// 番号付きレポートを受けるたびに返事を作る。
+    #[allow(clippy::type_complexity)]
+    answer: Option<Box<dyn FnMut(&[u8]) -> Option<Vec<u8>> + Send>>,
 }
 
 #[allow(dead_code)]
@@ -82,6 +85,14 @@ impl Channel {
         match &self.inner {
             Inner::Mock(m) => m.lock().unwrap_or_else(|p| p.into_inner()).sent.clone(),
             _ => vec![],
+        }
+    }
+
+    /// テスト用: 番号付きレポートへの返事を、送られた中身から決める。
+    #[cfg(test)]
+    pub fn mock_answer(&self, f: impl FnMut(&[u8]) -> Option<Vec<u8>> + Send + 'static) {
+        if let Inner::Mock(m) = &self.inner {
+            m.lock().unwrap_or_else(|p| p.into_inner()).answer = Some(Box::new(f));
         }
     }
 
@@ -151,7 +162,11 @@ impl Channel {
             Inner::Mock(m) => {
                 let mut f = vec![rid];
                 f.extend_from_slice(body);
-                m.lock().unwrap_or_else(|p| p.into_inner()).sent.push(f);
+                let mut io = m.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some(r) = io.answer.as_mut().and_then(|a| a(&f)) {
+                    io.replies.push_back(r);
+                }
+                io.sent.push(f);
                 Ok(())
             }
         }
