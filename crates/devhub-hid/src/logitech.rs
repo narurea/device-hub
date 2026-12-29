@@ -552,22 +552,11 @@ struct HostPrefs {
 }
 
 fn host_file() -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("APPDATA")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
-        })?;
-    Some(base.join("DeviceHub").join("logitech.json"))
+    crate::saved::file("logitech.json")
 }
 
 fn load_host(id: &str) -> HostPrefs {
-    let Some(v) = host_file()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-    else {
-        return HostPrefs::default();
-    };
-    let e = &v[id];
+    let e = host_file().map_or(serde_json::Value::Null, |p| crate::saved::load(&p, id));
     HostPrefs {
         host: e["host"].as_bool().unwrap_or(false),
         stages: e["stages"]
@@ -586,26 +575,13 @@ fn load_host(id: &str) -> HostPrefs {
 
 fn save_host(id: &str, h: &HostPrefs) {
     let Some(p) = host_file() else { return };
-    let mut v = std::fs::read_to_string(&p)
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}));
-    v[id] = serde_json::json!({
+    let v = serde_json::json!({
         "host": h.host,
         "stages": h.stages,
         "active": h.active,
         "rate": h.rate,
     });
-    if let Some(dir) = p.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Ok(s) = serde_json::to_string_pretty(&v) {
-        let tmp = p.with_extension("json.tmp");
-        if std::fs::write(&tmp, s).is_ok() {
-            let _ = std::fs::rename(&tmp, &p);
-        }
-    }
+    let _ = crate::saved::save(&p, id, v);
 }
 
 // ==================================================================== ドライバ

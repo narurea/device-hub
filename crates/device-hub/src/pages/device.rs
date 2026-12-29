@@ -56,7 +56,7 @@ impl Shell {
                     cx.notify();
                 });
                 let content = match self.tab {
-                    Tab::Monitor => self.page_monitor(cx).into_any_element(),
+                    Tab::Monitor => self.page_monitor(window, cx).into_any_element(),
                     Tab::Display => self.page_display(window, cx).into_any_element(),
                     Tab::Dpi => self.page_dpi(window, cx).into_any_element(),
                     Tab::Buttons => self.page_buttons(cx).into_any_element(),
@@ -421,7 +421,7 @@ impl Shell {
                             } else {
                                 let mut s = format!("ピーク · 平均 {:.0}", st.hz);
                                 if let Some((med, _)) = st.gap_stats {
-                                    s = format!("{s} · 推定周期 {med:.3}ms", );
+                                    s = format!("{s} · 推定周期 {med:.3}ms",);
                                 }
                                 s
                             })),

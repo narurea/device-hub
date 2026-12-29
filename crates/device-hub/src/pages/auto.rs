@@ -289,12 +289,7 @@ impl Shell {
                     Btn::Ghost,
                     cx,
                     move |this, w, cx| {
-                        let Some(old) = this
-                            .prefs
-                            .profiles
-                            .get(i)
-                            .map(|p| p.name.clone())
-                        else {
+                        let Some(old) = this.prefs.profiles.get(i).map(|p| p.name.clone()) else {
                             return;
                         };
                         let old_name = old.clone();
@@ -504,9 +499,7 @@ impl Shell {
                 .prefs
                 .profiles
                 .iter()
-                .find(|p| {
-                    p.name == rule.on_fg && p.devices.iter().any(|t| t.device == rule.device)
-                })
+                .find(|p| p.name == rule.on_fg && p.devices.iter().any(|t| t.device == rule.device))
                 .map(|_| rule.on_fg.clone())
                 .unwrap_or_else(|| format!("{} (未検出)", rule.on_fg));
             let leave_name = if rule.on_leave.is_empty() {
@@ -516,8 +509,7 @@ impl Shell {
                     .profiles
                     .iter()
                     .find(|p| {
-                        p.name == rule.on_leave
-                            && p.devices.iter().any(|t| t.device == rule.device)
+                        p.name == rule.on_leave && p.devices.iter().any(|t| t.device == rule.device)
                     })
                     .map(|_| rule.on_leave.clone())
                     .unwrap_or_else(|| format!("{} (未検出)", rule.on_leave))
@@ -842,9 +834,8 @@ impl Shell {
         let pending_n: usize = self.proc_pending.iter().map(|(_, q)| q.len()).sum();
         let proc_trailing = (pending_n > 0)
             .then(|| ui::chip(format!("保留 {pending_n} 件"), p.warn).into_any_element());
-        page = page.child(
-            ui::card_titled("プロセス連動", "monitor", proc_trailing).child(rule_body),
-        );
+        page =
+            page.child(ui::card_titled("プロセス連動", "monitor", proc_trailing).child(rule_body));
 
         div()
             .id("auto-scroll")

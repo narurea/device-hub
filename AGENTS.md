@@ -76,7 +76,8 @@ docs/FRONTEND.md        フロントエンドの構造
   `kraken_lcd.rs` — 液晶の明るさ・向き・画像/GIF (`section::DISPLAY` → 液晶タブ、履歴は `lcdlib.rs`)。
   ブラウザからのドラッグは vendor の `virtual_file.rs` が一時ファイルにして渡す (確認は `scripts/check-drop.ps1`)。
   **画像を続けて送ると本体が落ちる報告があるので、§8 の (a)〜(d) を崩さない。**
-  次はポンプ/ファン制御 (最低回転数の制限と高温時 100% が必須)。
+  ポンプ/ファンの出力 (`section::COOLING`、状態タブ)。表は `devhub-core/src/cooling.rs` だけが作る。
+  **下限と高温時 100% (§8 の (e)〜(h)) を崩さない。**
 
 ## ビルド / 実行
 

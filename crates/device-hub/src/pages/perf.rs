@@ -71,7 +71,11 @@ impl Shell {
         }
     }
 
-    pub fn page_performance(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn page_performance(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let Some(s) = self.cur() else {
             return div().into_any_element();
         };
@@ -149,7 +153,13 @@ impl Shell {
     // ------------------------------------------------------------ 先頭の行
 
     /// 全幅の行。よく触る 3 つなので、選択肢はすべて並べて 1 クリックで変えられるようにする。
-    fn lead_row(&mut self, sp: &SettingSpec, st: &DeviceState, first: bool, cx: &mut Context<Self>) -> Div {
+    fn lead_row(
+        &mut self,
+        sp: &SettingSpec,
+        st: &DeviceState,
+        first: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let dis = enabled(sp, st).err();
         let v = st.settings.get(&sp.id).cloned();
         let control: AnyElement = match (&sp.kind, v) {
@@ -172,7 +182,11 @@ impl Shell {
                             cx,
                             move |this, i, cx| {
                                 if Some(i) != sel {
-                                    this.send_setting(&sp2, SettingValue::Choice(opts[i].value), cx);
+                                    this.send_setting(
+                                        &sp2,
+                                        SettingValue::Choice(opts[i].value),
+                                        cx,
+                                    );
                                 }
                             },
                         )
@@ -180,11 +194,22 @@ impl Shell {
                     )
                     .into_any_element()
             }
-            (SettingKind::Slider { min, max, step, unit }, Some(v)) => {
+            (
+                SettingKind::Slider {
+                    min,
+                    max,
+                    step,
+                    unit,
+                },
+                Some(v),
+            ) => {
                 let (min, max, step) = (*min, *max, *step);
                 let cur = v.as_num();
                 let (dn, up) = (sp.clone(), sp.clone());
-                let go = move |this: &mut Shell, sp: &SettingSpec, delta: f32, cx: &mut Context<Shell>| {
+                let go = move |this: &mut Shell,
+                               sp: &SettingSpec,
+                               delta: f32,
+                               cx: &mut Context<Shell>| {
                     let nv = ui::quantize(cur + delta, min, max, step);
                     if (nv - cur).abs() > step * 0.5 {
                         this.send_setting(sp, SettingValue::Num(nv), cx);
@@ -243,8 +268,14 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (title, icon) = section_meta(sec);
-        let toggles: Vec<&SettingSpec> = list.iter().filter(|s| matches!(s.kind, SettingKind::Toggle)).collect();
-        let others: Vec<&SettingSpec> = list.iter().filter(|s| !matches!(s.kind, SettingKind::Toggle)).collect();
+        let toggles: Vec<&SettingSpec> = list
+            .iter()
+            .filter(|s| matches!(s.kind, SettingKind::Toggle))
+            .collect();
+        let others: Vec<&SettingSpec> = list
+            .iter()
+            .filter(|s| !matches!(s.kind, SettingKind::Toggle))
+            .collect();
         let mut body = ui::body();
         let mut first = true;
         for sp in toggles.into_iter().chain(others) {
@@ -255,7 +286,9 @@ impl Shell {
             body = body.child(self.action_row(a, first, cx));
             first = false;
         }
-        ui::card_titled(title, icon, None).child(body).into_any_element()
+        ui::card_titled(title, icon, None)
+            .child(body)
+            .into_any_element()
     }
 
     /// 設定 1 行。選択肢が多いときだけ 2 段になる。
@@ -271,7 +304,12 @@ impl Shell {
         let dis = enabled(sp, st).err();
         let v = st.settings.get(&sp.id).cloned();
         match (&sp.kind, v) {
-            (_, None) => inline(sp, dis, first, ui::faint("読み取れません").into_any_element()),
+            (_, None) => inline(
+                sp,
+                dis,
+                first,
+                ui::faint("読み取れません").into_any_element(),
+            ),
             (SettingKind::Toggle, Some(v)) => {
                 let t = self.toggle_of(sp, v.as_bool(), cx);
                 inline(sp, dis, first, t)
@@ -322,7 +360,15 @@ impl Shell {
                 }
                 stacked(sp, dis, first, chips.into_any_element())
             }
-            (SettingKind::Slider { min, max, step, unit }, Some(v)) => {
+            (
+                SettingKind::Slider {
+                    min,
+                    max,
+                    step,
+                    unit,
+                },
+                Some(v),
+            ) => {
                 let (min, max, step) = (*min, *max, *step);
                 let cur = v.as_num();
                 let fid = format!("perf-{}", sp.id);
@@ -338,11 +384,12 @@ impl Shell {
                     cx,
                     Rc::new(move |this, nv, cx| this.send_setting(&sp2, SettingValue::Num(nv), cx)),
                 );
-                let slider = ui::slider(&fid, cur, min, max, step, None, cx, move |this, nv, cx| {
-                    if (nv - cur).abs() >= step * 0.5 {
-                        this.send_setting(&sp3, SettingValue::Num(nv), cx);
-                    }
-                });
+                let slider =
+                    ui::slider(&fid, cur, min, max, step, None, cx, move |this, nv, cx| {
+                        if (nv - cur).abs() >= step * 0.5 {
+                            this.send_setting(&sp3, SettingValue::Num(nv), cx);
+                        }
+                    });
                 // 傾くマウスの絵 (公式と同じく角度をそのまま回転で見せる)。
                 let tilt = (sp.id == "angle_tune").then(|| {
                     ui::icon("mouse", 22., p.fg)
@@ -367,7 +414,12 @@ impl Shell {
 
     // ------------------------------------------------------------ 速度連動 DPI
 
-    fn adaptive_card(&mut self, caps: &Capabilities, st: &DeviceState, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn adaptive_card(
+        &mut self,
+        caps: &Capabilities,
+        st: &DeviceState,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let ac = caps.mouse.as_ref()?.adaptive_dpi.clone()?;
         let curve = st.mouse.as_ref()?.adaptive.clone()?;
         let p = theme::pal();
@@ -398,7 +450,14 @@ impl Shell {
                     .map(|d| ui::pick(d, on, cx))
                     .child(name.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        send(this, AdaptiveCurve { enabled: en, points: pts.clone() }, cx);
+                        send(
+                            this,
+                            AdaptiveCurve {
+                                enabled: en,
+                                points: pts.clone(),
+                            },
+                            cx,
+                        );
                     })),
             );
         }
@@ -421,30 +480,50 @@ impl Shell {
         let pts_tools = div()
             .flex()
             .gap(px(6.))
-            .child(ui::button("ada-add", "点を追加", Some("plus"), Btn::Ghost, cx, move |this, _, cx| {
-                let mut c = c_add.clone();
-                if c.points.len() >= ac.max_points {
-                    this.toast(format!("点は最大 {} 個です", ac.max_points), true, cx);
-                    return;
-                }
-                let last = c.points.last().copied().unwrap_or(AdaptivePoint { speed: 0, ratio: 1. });
-                let speed = (last.speed + 15).min(smax);
-                if speed <= last.speed {
-                    this.toast("右端に空きがありません", true, cx);
-                    return;
-                }
-                c.points.push(AdaptivePoint { speed, ratio: last.ratio });
-                send(this, c, cx);
-            }))
-            .child(ui::button("ada-del", "点を削除", Some("minus"), Btn::Ghost, cx, move |this, _, cx| {
-                let mut c = c_del.clone();
-                if c.points.len() <= ac.min_points {
-                    this.toast(format!("点は最低 {} 個必要です", ac.min_points), true, cx);
-                    return;
-                }
-                c.points.pop();
-                send(this, c, cx);
-            }));
+            .child(ui::button(
+                "ada-add",
+                "点を追加",
+                Some("plus"),
+                Btn::Ghost,
+                cx,
+                move |this, _, cx| {
+                    let mut c = c_add.clone();
+                    if c.points.len() >= ac.max_points {
+                        this.toast(format!("点は最大 {} 個です", ac.max_points), true, cx);
+                        return;
+                    }
+                    let last = c.points.last().copied().unwrap_or(AdaptivePoint {
+                        speed: 0,
+                        ratio: 1.,
+                    });
+                    let speed = (last.speed + 15).min(smax);
+                    if speed <= last.speed {
+                        this.toast("右端に空きがありません", true, cx);
+                        return;
+                    }
+                    c.points.push(AdaptivePoint {
+                        speed,
+                        ratio: last.ratio,
+                    });
+                    send(this, c, cx);
+                },
+            ))
+            .child(ui::button(
+                "ada-del",
+                "点を削除",
+                Some("minus"),
+                Btn::Ghost,
+                cx,
+                move |this, _, cx| {
+                    let mut c = c_del.clone();
+                    if c.points.len() <= ac.min_points {
+                        this.toast(format!("点は最低 {} 個必要です", ac.min_points), true, cx);
+                        return;
+                    }
+                    c.points.pop();
+                    send(this, c, cx);
+                },
+            ));
         let graph = self.adaptive_graph(&ac, &curve, cx);
         let pts_txt = curve
             .points
@@ -461,7 +540,14 @@ impl Shell {
                 Some("マウスの速度に応じて DPI を自動で変えます (倍率 1.0 = そのまま)"),
                 toggle,
             ))
-            .child(div().flex().items_center().gap(px(8.)).child(ui::faint("プリセット")).child(presets))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(ui::faint("プリセット"))
+                    .child(presets),
+            )
             .child(div().when(!curve.enabled, |d| d.opacity(0.5)).child(graph))
             .child(
                 div()
@@ -470,9 +556,14 @@ impl Shell {
                     .items_center()
                     .gap(px(8.))
                     .child(pts_tools)
-                    .child(div().flex_1().min_w(px(160.)).text_size(px(theme::T_SMALL)).text_color(p.faint).child(format!(
-                        "{n} 点 · 点をドラッグして調整 · {pts_txt}"
-                    ))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(160.))
+                            .text_size(px(theme::T_SMALL))
+                            .text_color(p.faint)
+                            .child(format!("{n} 点 · 点をドラッグして調整 · {pts_txt}")),
+                    ),
             );
         Some(
             ui::card_titled("AdaDPI (速度連動 DPI)", "chart-spline", None)
@@ -481,7 +572,12 @@ impl Shell {
         )
     }
 
-    fn adaptive_graph(&mut self, ac: &AdaptiveCaps, curve: &AdaptiveCurve, cx: &mut Context<Self>) -> Div {
+    fn adaptive_graph(
+        &mut self,
+        ac: &AdaptiveCaps,
+        curve: &AdaptiveCurve,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let p = theme::pal();
         let (smax, rmax) = (ac.speed_max as f32, ac.ratio_max);
         let pts: Vec<(f32, f32)> = curve
@@ -584,8 +680,13 @@ impl Shell {
             MouseButton::Left,
             cx.listener(move |this, e: &MouseDownEvent, _, cx| {
                 motion::set_down(true);
-                let Some(r) = motion::rect("ada-graph") else { return };
-                let (mx, my) = (f32::from(e.position.x) - r[0], f32::from(e.position.y) - r[1]);
+                let Some(r) = motion::rect("ada-graph") else {
+                    return;
+                };
+                let (mx, my) = (
+                    f32::from(e.position.x) - r[0],
+                    f32::from(e.position.y) - r[1],
+                );
                 let near = base
                     .points
                     .iter()
@@ -648,7 +749,12 @@ impl Shell {
             )
             .child(plot)
             .child(xlab)
-            .child(div().text_size(px(10.)).text_color(p.faint).child("← 遅い     マウスの速度     速い →"))
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(p.faint)
+                    .child("← 遅い     マウスの速度     速い →"),
+            )
     }
 }
 
@@ -676,8 +782,6 @@ fn stacked(sp: &SettingSpec, dis: Option<String>, first: bool, control: AnyEleme
         .flex_col()
         .pb(px(10.))
         .when(!first, |d| d.border_t_1().border_color(theme::pal().hair))
-        .child(
-            ui::row_with(&sp.label, help, div()).border_t_0(),
-        )
+        .child(ui::row_with(&sp.label, help, div()).border_t_0())
         .child(div().when(off, |d| d.opacity(0.4)).child(control))
 }

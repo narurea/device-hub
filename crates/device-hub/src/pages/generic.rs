@@ -19,6 +19,7 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     (section::LIGHTING, "ライティング全般", "lightbulb"),
     (section::CONNECTION, "接続", "radio"),
     (section::AUDIO, "オーディオ", "volume-2"),
+    (section::COOLING, "冷却の設定", "fan"),
     (section::DISPLAY, "液晶", "monitor"),
     (section::SYSTEM, "メンテナンス", "wrench"),
 ];

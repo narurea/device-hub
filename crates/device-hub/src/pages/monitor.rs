@@ -1,4 +1,4 @@
-//! 状態タブ: `Capabilities::sensors` の今の値 (水温・回転数など)。表示だけで、何も書き込まない。
+//! 状態タブ: `Capabilities::sensors` の今の値 (水温・回転数など) と、`section::COOLING` の設定。
 //! 液晶タブ: `section::DISPLAY` の設定と操作。
 
 use crate::app::{Shell, Tab};
@@ -15,6 +15,11 @@ fn icon_of(kind: SensorKind) -> &'static str {
         SensorKind::Speed | SensorKind::Duty => "gauge",
     }
 }
+
+const COOLING_NOTE: &str = "「静音」「標準」「高性能」は水温に合わせて変わります。\
+    どの設定でも、水温が 45°C を超えると出力を上げ、55°C 以上は 100% にします。\
+    「そのまま」を選ぶとアプリからは送りません (前に選んだ設定は本体に残ります)。\
+    NZXT CAM が動いていると、互いに上書きします。";
 
 impl Shell {
     /// 左: 画像を選ぶ・履歴 / 右: 丸いプレビューと明るさ・向き。
@@ -200,8 +205,13 @@ impl Shell {
         )
     }
 
-    pub fn page_monitor(&mut self, _cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn page_monitor(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let p = theme::pal();
+        let set = self.section_cards(Tab::Monitor, window, cx);
         let Some(s) = self.cur() else {
             return div();
         };
@@ -246,5 +256,8 @@ impl Shell {
             .gap(px(12.))
             .child(cards)
             .child(note)
+            .when(!set.is_empty(), |d| {
+                d.children(set).child(ui::faint(COOLING_NOTE))
+            })
     }
 }

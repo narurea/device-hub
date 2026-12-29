@@ -103,6 +103,7 @@ pub fn tab_of_section(section: &str, keyboard: bool) -> Tab {
         PERFORMANCE | SENSOR | CLICK | MAGNETIC | POWER if !keyboard => Tab::Performance,
         LIGHTING => Tab::Lighting,
         AUDIO => Tab::Audio,
+        COOLING => Tab::Monitor,
         DISPLAY => Tab::Display,
         _ => Tab::System,
     }
@@ -513,6 +514,7 @@ impl Shell {
                         this.hub.scan();
                         if ticks.is_multiple_of(15) {
                             this.hub.poll_battery();
+                            this.hub.retry_sensors();
                         }
                         if !this.offscreen() {
                             this.hub.poll_sensors();
@@ -596,8 +598,7 @@ impl Shell {
                             this.poll_meas_end = None;
                             crate::cursor::unclip();
                             if let Some(id) = this.device_id() {
-                                if let Some(st) =
-                                    this.hub.session(&id).and_then(|s| s.poll.clone())
+                                if let Some(st) = this.hub.session(&id).and_then(|s| s.poll.clone())
                                 {
                                     let peak = st
                                         .segs
@@ -1907,15 +1908,7 @@ impl Shell {
                     .fw_status
                     .get(&d.id)
                     .is_some_and(|s| s.new_available),
-                |dv| {
-                    dv.child(
-                        div()
-                            .size(px(8.))
-                            .flex_none()
-                            .rounded_full()
-                            .bg(p.accent),
-                    )
-                },
+                |dv| dv.child(div().size(px(8.)).flex_none().rounded_full().bg(p.accent)),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.open_device(id.clone());
@@ -2122,9 +2115,9 @@ impl Shell {
     #[cfg(windows)]
     fn mem_tick(&mut self) {
         use windows::Win32::System::Threading::{
-            GetCurrentProcess, SetProcessInformation, SetProcessWorkingSetSize,
-            MEMORY_PRIORITY_BELOW_NORMAL, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_NORMAL,
-            ProcessMemoryPriority,
+            GetCurrentProcess, ProcessMemoryPriority, SetProcessInformation,
+            SetProcessWorkingSetSize, MEMORY_PRIORITY_BELOW_NORMAL, MEMORY_PRIORITY_INFORMATION,
+            MEMORY_PRIORITY_NORMAL,
         };
         if self.hwnd == 0 {
             return;

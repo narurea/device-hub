@@ -197,6 +197,8 @@ pub struct Session {
     pub sensors_err: Option<String>,
     /// ユーザー起点の読み込み — 完了したらトーストを出す (裏の prefetch では出さない)。
     pub read_notify: bool,
+    /// 裏での開き直し中 — 同じ失敗を何度もトーストに出さない。
+    retrying: bool,
     /// 実測の input report レート。Raw Input で計測、UI が定期的に取得。
     /// 平均 Hz・区間レート・ピーク・間隔統計・移動量上限を含む (docs/POLLING_RATE.md)。
     pub poll: Option<rawinput::PollStats>,
@@ -356,6 +358,7 @@ impl Hub {
                 sensors: vec![],
                 sensors_err: None,
                 read_notify: notify,
+                retrying: false,
                 switching_profile: false,
                 switch_failed: false,
                 submit_seq: 0,
@@ -467,6 +470,19 @@ impl Hub {
         for s in self.sessions.values() {
             if s.ready() && s.caps.as_ref().is_some_and(|c| !c.sensors.is_empty()) {
                 let _ = s.tx.send(Job::Sensors);
+            }
+        }
+    }
+
+    /// 測定値を持つデバイスの読み込みに失敗したままなら、黙って開き直す。起動直後に失敗しても、
+    /// 選んである冷却の設定を送り直せるように (ドライバは読めたときに送る)。
+    pub fn retry_sensors(&mut self) {
+        for s in self.sessions.values_mut() {
+            let sensors = s.caps.as_ref().is_some_and(|c| !c.sensors.is_empty());
+            if sensors && matches!(s.status, Status::Failed(_)) {
+                s.read_notify = false;
+                s.retrying = true;
+                send_open(s);
             }
         }
     }
@@ -792,6 +808,7 @@ impl Hub {
                     }
                     s.state = Some(st);
                     s.status = Status::Ready;
+                    s.retrying = false;
                     if s.read_notify {
                         s.read_notify = false;
                         return Some((format!("{} の設定を読み込みました", s.info.name), false));
@@ -804,6 +821,9 @@ impl Hub {
                     s.read_notify = false;
                     if s.state.is_none() {
                         s.status = Status::Failed(err.clone());
+                    }
+                    if std::mem::take(&mut s.retrying) {
+                        return None;
                     }
                 }
                 Some((format!("読み込みに失敗: {err}"), true))

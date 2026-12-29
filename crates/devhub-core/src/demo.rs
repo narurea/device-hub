@@ -6,6 +6,7 @@
 //! (値の範囲・選択肢は実機/JS バンドルで確認して差し替える)。
 
 use crate::backend::*;
+use crate::cooling::{self, Part};
 use crate::keys;
 use crate::model::*;
 use crate::registry;
@@ -239,10 +240,17 @@ impl DemoDriver {
     fn cooler() -> Self {
         let state = DeviceState {
             profile: ProfileState::default(),
-            settings: BTreeMap::from([
+            settings: [
                 ("lcd_brightness".to_string(), SettingValue::Num(70.)),
                 ("lcd_orientation".to_string(), SettingValue::Choice(0)),
-            ]),
+            ]
+            .into_iter()
+            .chain(
+                Part::ALL
+                    .into_iter()
+                    .flat_map(|p| cooling::Choice::initial(p).settings(p)),
+            )
+            .collect(),
             mouse: None,
             keyboard: None,
             lighting: BTreeMap::new(),
@@ -269,7 +277,7 @@ impl DemoDriver {
             },
             caps: Capabilities {
                 sensors: SensorSpec::cooler(),
-                settings: SettingSpec::lcd(),
+                settings: [SettingSpec::cooling(), SettingSpec::lcd()].concat(),
                 actions: ActionSpec::lcd(),
                 ..Capabilities::empty()
             },
@@ -471,9 +479,13 @@ impl DeviceDriver for DemoDriver {
         // ゆっくり上下する水温と、それに付いていく回転数。
         let t = self.born.elapsed().as_secs_f32();
         let k = (t / 20.).sin();
-        let (pump, fan) = (62. + 6. * k, 45. + 8. * k);
+        let temp = 31.5 + 1.8 * k;
+        let st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let set = |part, auto| cooling::duty(&st, part, temp).map_or(auto, f32::from);
+        let pump = set(Part::Pump, 62. + 6. * k);
+        let fan = set(Part::Fan, 45. + 8. * k);
         Ok(vec![
-            Some(31.5 + 1.8 * k),
+            Some(temp),
             Some(pump * 28.),
             Some(pump),
             Some(fan * 18.),

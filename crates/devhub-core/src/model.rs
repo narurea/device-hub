@@ -236,6 +236,8 @@ pub mod section {
     pub const CONNECTION: &str = "connection";
     /// USB DAC 系のオーディオ設定 (EQ・フィルター・バランス等)。
     pub const AUDIO: &str = "audio";
+    /// 冷却 (ポンプ・ファンの出力)。測定値と同じタブに出る。
+    pub const COOLING: &str = "cooling";
     /// 本体の画面 (液晶) の明るさ・向き・表示内容。
     pub const DISPLAY: &str = "display";
     /// それ以外 (リセット・ファームウェア等)。
@@ -318,12 +320,55 @@ impl SettingSpec {
         self
     }
 
+    /// 簡易水冷のポンプとファンの出力 (値の意味と下限は `cooling`)。
+    pub fn cooling() -> Vec<Self> {
+        use crate::cooling::{mode, Part};
+        Part::ALL
+            .into_iter()
+            .flat_map(|part| {
+                let modes = [
+                    (mode::KEEP, "そのまま"),
+                    (mode::QUIET, "静音"),
+                    (mode::STANDARD, "標準"),
+                    (mode::PERFORMANCE, "高性能"),
+                    (mode::FIXED, "固定"),
+                ];
+                let modes = modes.map(|(v, l)| ChoiceOpt::new(v, l)).to_vec();
+                let fixed = format!("{}の固定値", part.name());
+                [
+                    Self::choice(part.mode_id(), section::COOLING, part.name(), modes),
+                    Self::slider(
+                        part.fixed_id(),
+                        section::COOLING,
+                        &fixed,
+                        part.min() as f32,
+                        100.,
+                        1.,
+                        "%",
+                    )
+                    .when(part.mode_id(), SettingValue::Choice(mode::FIXED)),
+                ]
+            })
+            .collect()
+    }
+
     /// 簡易水冷の丸い液晶: 明るさと向き。
     pub fn lcd() -> Vec<Self> {
         let turn = ["0°", "90°", "180°", "270°"];
-        let turn = turn.iter().enumerate().map(|(i, l)| ChoiceOpt::new(i as _, *l));
+        let turn = turn
+            .iter()
+            .enumerate()
+            .map(|(i, l)| ChoiceOpt::new(i as _, *l));
         vec![
-            Self::slider("lcd_brightness", section::DISPLAY, "明るさ", 0., 100., 1., "%"),
+            Self::slider(
+                "lcd_brightness",
+                section::DISPLAY,
+                "明るさ",
+                0.,
+                100.,
+                1.,
+                "%",
+            ),
             Self::choice("lcd_orientation", section::DISPLAY, "向き", turn.collect())
                 .help("画像や GIF は、向きを変えたあとに履歴から選び直してください"),
         ]
