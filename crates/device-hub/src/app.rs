@@ -2020,7 +2020,8 @@ impl Render for Shell {
                     cx.notify();
                 }),
             )
-            .group(crate::pages::monitor::DROP_GROUP)
+            // 重ねている間は描き直す (液晶のプレビューが光る)。
+            .on_drag_move(cx.listener(|_, _: &DragMoveEvent<ExternalPaths>, _, cx| cx.notify()))
             .on_drop(cx.listener(|this, e: &ExternalPaths, _, cx| this.drop_files(e.paths(), cx)))
             .child(motion::track("root-size"))
             // 壁紙

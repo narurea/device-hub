@@ -50,7 +50,7 @@ src/
 | caps | タブ |
 |---|---|
 | sensors | 状態 (窓が見えている間だけ 2 秒ごとに読む) |
-| section `display` | 液晶 (プレビュー・設定・`lcd_image` の履歴) |
+| section `display` | 液晶 (プレビュー・設定・`lcd_image` の履歴・窓へのドロップ `Shell::drop_files`) |
 | mouse | DPI, ボタン (buttons があれば), 性能 (performance/sensor/click/magnetic/power の設定があれば) |
 | keyboard | キー割り当て, トリガー (perf), 高度キー (advanced) |
 | lighting / lighting section | ライティング |

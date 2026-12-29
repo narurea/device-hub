@@ -9,9 +9,6 @@ use gpui_kit::*;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// 窓のどこにドラッグしていても、液晶のプレビューを光らせるための印。
-pub const DROP_GROUP: &str = "drop";
-
 fn icon_of(kind: SensorKind) -> &'static str {
     match kind {
         SensorKind::Temperature => "thermometer",
@@ -32,7 +29,7 @@ impl Shell {
         };
         let mine = |sec: &str| sec == section::DISPLAY;
 
-        let mut set = ui::body().child(self.display_preview());
+        let mut set = ui::body().child(self.display_preview(cx.has_active_drag()));
         for sp in caps.settings.iter().filter(|x| mine(&x.section)) {
             set = set.child(self.setting_row(sp, state.settings.get(&sp.id), false, window, cx));
         }
@@ -97,14 +94,13 @@ impl Shell {
     }
 
     /// 液晶に出ているはずのもの (このアプリで最後に選んだ表示)。
-    fn display_preview(&self) -> impl IntoElement {
+    fn display_preview(&self, dragging: bool) -> impl IntoElement {
         let p = theme::pal();
         let round = div()
             .size(px(184.))
             .rounded_full()
             .border_4()
-            .border_color(p.ctrl)
-            .group_drag_over::<ExternalPaths>(DROP_GROUP, |s| s.border_color(p.accent))
+            .border_color(if dragging { p.accent } else { p.ctrl })
             .overflow_hidden()
             .flex()
             .items_center()

@@ -171,8 +171,11 @@ impl Shell {
                         c,
                     )))
                     .child(
+                        // 長いお知らせは折り返す (切れると対処の手順が読めない)。
                         div()
                             .relative()
+                            .flex_1()
+                            .min_w_0()
                             .text_size(px(theme::T_HEAD))
                             .text_color(p.fg)
                             .child(t.msg.clone()),
