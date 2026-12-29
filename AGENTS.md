@@ -71,7 +71,7 @@ docs/FRONTEND.md        フロントエンドの構造
   オンボードプロファイル 0x8100 で DPI・ボタン割り当て・レートを本体保存、0x8061 で 8K)、
   `monsgeek.rs` — FUN60 Ultra (RY5088。ライティング・RT・作動点/リリース・上下 DZ・キーマップ・ポーリング・
   KB オプション・キャリブレーション)。PROTOCOL_NOTES §6/§7、読み取り専用診断 example `lgprobe` / `mgprobe`。
-- 追加 (2026-12-29、**実機未検証**): `kraken.rs` — NZXT Kraken 2024 Elite RGB (1e71:3012) の水温・ポンプ/ファン回転数の
+- 追加 (2026-12-29、v0.2.15 で液晶の画像/GIF・ポンプ/ファンの設定を利用者が実機確認。電源を入れ直した後の送り直しは未確認): `kraken.rs` — NZXT Kraken 2024 Elite RGB (1e71:3012) の水温・ポンプ/ファン回転数の
   読み取り (`Capabilities::sensors` + `DeviceDriver::sensors` → 状態タブ)。PROTOCOL_NOTES §8、診断 `krakenprobe`。
   `kraken_lcd.rs` — 液晶の明るさ・向き・画像/GIF (`section::DISPLAY` → 液晶タブ、履歴は `lcdlib.rs`)。
   ブラウザからのドラッグは vendor の `virtual_file.rs` が一時ファイルにして渡す (確認は `scripts/check-drop.ps1`)。

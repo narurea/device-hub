@@ -1317,7 +1317,8 @@ DKS / Mod-Tap / トグル / SnapTap の編集 (読み書きの形式は §7.4 �
 
 ## 8. NZXT Kraken 2024 Elite RGB (1e71:3012) — 状態の読み取り・冷却・液晶
 
-**実機未確認。** 出典は liquidctl 1.16.0 の `kraken3.py` (GPL-3.0。仕様だけ参照し、コードは写していない)。
+v0.2.15 で、液晶の画像/GIF とポンプ/ファンの設定が動くことを利用者が実機で確認 (細かい値や、電源を入れ直した後の
+送り直しは未確認)。出典は liquidctl 1.16.0 の `kraken3.py` (GPL-3.0。仕様だけ参照し、コードは写していない)。
 実装は `crates/devhub-hid/src/kraken.rs` と `kraken_lcd.rs`。アプリが送るのは下表のうち「使用」の行だけ。
 
 report ID つき・64B の HID レポート (先頭バイト = report ID、残りは 0 埋め)。
