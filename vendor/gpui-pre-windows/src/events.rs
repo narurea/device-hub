@@ -1296,6 +1296,7 @@ impl WindowsWindowInner {
             renderer.unpark()
         };
         result.unwrap_or_else(|e| {
+            eprintln!("PARKERR {e:#}");
             log::error!("Failed to resize renderer, invalidating devices: {e}");
             self.state
                 .invalidate_devices
