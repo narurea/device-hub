@@ -67,11 +67,13 @@ $www = Join-Path $env:TEMP 'devhub-www'
 New-Item -ItemType Directory -Force $www | Out-Null
 [IO.File]::WriteAllBytes("$www/a.gif", [Convert]::FromBase64String($gif))
 Copy-Item crates/devhub-hid/testdata/anim.webp "$www/a.webp"
+# ドラッグが始まったら題名に印を付ける (始まらなかったのか、受け取れなかったのかを分ける)。
+$js = '<script>addEventListener("dragstart",()=>document.title+=" started")</script>'
 foreach ($k in 'gif', 'webp') {
-    "<title>DropTest-$k</title><style>body{margin:0}img{width:100vw;height:100vh}</style><img src=a.$k>" | Set-Content "$www/$k.html"
+    "<title>DropTest-$k</title><style>body{margin:0}img{width:100vw;height:100vh}</style><img src=a.$k>$js" | Set-Content "$www/$k.html"
 }
 # 検索サイトに多い、画像全体がリンクになっている形。
-"<title>DropTest-linked</title><style>body{margin:0}img{display:block;width:100vw;height:100vh}</style><a href=link.html><img src=a.gif></a>" | Set-Content "$www/linked.html"
+"<title>DropTest-linked</title><style>body{margin:0}img{display:block;width:100vw;height:100vh}</style><a href=link.html><img src=a.gif></a>$js" | Set-Content "$www/linked.html"
 "<title>DropTest-link</title><style>body{margin:0}a{display:block;font-size:90px;line-height:100vh}</style><a href=a.gif>LINKLINKLINK</a>" | Set-Content "$www/link.html"
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', $www -PassThru -WindowStyle Hidden
 
@@ -104,7 +106,8 @@ try {
         Shot "dialog-$name"
         Check (-not $app.HasExited) "dialog ${name}: app alive while choosing"
         if ($app.HasExited) { throw 'app crashed' }
-        [Windows.Forms.SendKeys]::SendWait($path); Start-Sleep 1
+        # ~ や ( は SendKeys の特別な記号 (短い形のパス RUNNER~1 など) なので {} で包む。
+        [Windows.Forms.SendKeys]::SendWait(($path -replace '[+^%~(){}\[\]]', '{$0}')); Start-Sleep 1
         [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
         Check (-not $app.HasExited) "dialog ${name}: app alive after choosing"
     }
@@ -148,12 +151,14 @@ try {
             if (-not $bw) { Shot "$name-$k-none"; Check $false "$name $k : browser window did not open"; continue }
             [void][D]::SetWindowPos($bw, [IntPtr]::Zero, 620, 330, 400, 360, 0x0040)
             Start-Sleep 3
-            $before = @(Pics).Count; $top = (Pics)[0].Name
+            if ($name -eq 'firefox') { Click 760 345; Start-Sleep 3 } # 前面に出す
+            $top = (Pics)[0].Name
             [D]::Move(820, 590); Start-Sleep -Milliseconds 300
             [D]::Down(); Start-Sleep -Milliseconds 200
             foreach ($i in 1..30) { [D]::Move(820 - $i * 14, 590 - $i * 6); Start-Sleep -Milliseconds 30 }
             Start-Sleep 1
             Shot "$name-$k-over"
+            if ($k -ne 'link') { Write-Host "     $name ${k}: drag started: $([D]::Find("DropTest-$k started") -ne [IntPtr]::Zero)" }
             [D]::Up()
             if ($k -eq 'link') {
                 Start-Sleep 2

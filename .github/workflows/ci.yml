@@ -6,6 +6,10 @@ on:
   pull_request:
   # Actions 画面の「Run workflow」ボタンから手動でビルド (配布用 exe を作り直す)。
   workflow_dispatch:
+    inputs:
+      exe_run:
+        description: 確認だけやり直すとき、exe を取ってくる実行の番号 (空ならビルドする)
+        default: ''
 
 # 同じブランチへの連続 push では古い run を自動キャンセル。
 concurrency:
@@ -17,6 +21,7 @@ permissions:
 
 jobs:
   build:
+    if: inputs.exe_run == ''
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +43,7 @@ jobs:
   # 手動実行のときだけ: 本物の exe を開閉して、隠れている間のメモリと戻した画面を見る。
   # 前の版 (v0.2.10) も同じ条件で測って比べる。
   tray-check:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.exe_run == ''
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,9 +68,21 @@ jobs:
   drop-check:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - name: Take the exe of an earlier run
+        if: inputs.exe_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: device-hub-windows-x64
+          path: target/release
+          run-id: ${{ inputs.exe_run }}
+          github-token: ${{ github.token }}
       - name: Release build
+        if: inputs.exe_run == ''
         run: |
           rustup show
           cargo build --release --locked -p device-hub
