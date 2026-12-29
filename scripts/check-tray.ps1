@@ -1,6 +1,6 @@
 # 閉じて (トレイへ) → 開く、を本物の exe で行い、メモリと画面を確かめる (Windows のみ)。
 #   ./scripts/check-tray.ps1 -Exe target/release/device-hub.exe -Out shots
-# GPU の無い環境 (CI) では描画用テクスチャも普通のメモリに載るので、コミット量で差が見える。
+# GPU の欄はタスクマネージャーの「GPU メモリ」と同じ計測値 (性能カウンター GPU Process Memory)。
 # 画面を撮って比べるので、実行中は触らないこと。失敗したら終了コード 1。
 param(
     [Parameter(Mandatory)][string]$Exe,
@@ -61,7 +61,7 @@ function Shot([string]$file) {
     return $b
 }
 # 違う画素の割合 (4px ごと)。温度などの動く数字があるので 0 にはならない。
-function Diff($a, $b) {
+function Get-Changed($a, $b) { # `Diff` は Compare-Object の別名なので使えない
     $n = 0; $d = 0
     for ($y = 0; $y -lt $a.Height; $y += 8) {
         for ($x = 0; $x -lt $a.Width; $x += 8) {
@@ -69,9 +69,24 @@ function Diff($a, $b) {
             if ([Math]::Abs($p.R - $q.R) + [Math]::Abs($p.G - $q.G) + [Math]::Abs($p.B - $q.B) -gt 24) { $d++ }
         }
     }
-    return $d / $n
+    return [double]($d / $n)
 }
 function Mb { $script:proc.Refresh(); return [Math]::Round($script:proc.PrivateMemorySize64 / 1MB, 1) }
+function Gpu {
+    try {
+        $c = (Get-Counter '\GPU Process Memory(*)\*').CounterSamples | Where-Object { $_.Path -like "*pid_$($script:proc.Id)_*" -and $_.CookedValue -gt 0 }
+        return (($c | ForEach-Object { '{0} {1:N1}' -f ($_.Path -replace '.*\\', ''), ($_.CookedValue / 1MB) }) -join ', ')
+    } catch { return "n/a ($($_.Exception.Message))" }
+}
+# 画像を取り出せない環境のため、縮小版をログにも出す (デモ表示だけを撮るので中身は架空の値)。
+function Log-Shot([string]$file) {
+    $src = [Drawing.Image]::FromFile((Join-Path (Resolve-Path $Out) "$Name-$file.png"))
+    $t = New-Object Drawing.Bitmap $src, 380, 280
+    $m = New-Object IO.MemoryStream
+    $t.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+    Write-Host "SHOT $Name-$file $([Convert]::ToBase64String($m.ToArray()))"
+    $src.Dispose(); $t.Dispose()
+}
 function Hide-App {
     [void][W]::PostMessage($script:win, 0x0010, $zero, $zero) # WM_CLOSE = × と同じ
     [void](Wait-For { -not [W]::IsWindowVisible($script:win) })
@@ -97,6 +112,7 @@ foreach ($start in 'normal', 'background') {
         if ($start -eq 'background') {
             Start-Sleep 6
             Check (-not [W]::IsWindowVisible($win)) "starts hidden, $(Mb) MB"
+            Write-Host "     GPU hidden start: $(Gpu)"
             Show-App
         } else {
             [void](Wait-For { [W]::IsWindowVisible($win) })
@@ -110,9 +126,11 @@ foreach ($start in 'normal', 'background') {
         for ($y = 0; $y -lt 560; $y += 7) { for ($x = 0; $x -lt 760; $x += 7) { $colors[$ref.GetPixel($x, $y).ToArgb()] = 1 } }
         Check ($colors.Count -gt 20) "$start window has content ($($colors.Count) colors)"
         $open = Mb
+        Write-Host "     GPU open: $(Gpu)"
         foreach ($round in 1..3) {
             Hide-App
             $hidden = Mb
+            Write-Host "     GPU hidden: $(Gpu)"
             if ($round -eq 1) { (Shot "$start-2-hidden").Dispose() }
             Show-App
             $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -120,7 +138,7 @@ foreach ($start in 'normal', 'background') {
             while ($sw.ElapsedMilliseconds -lt 5000) {
                 $s = Shot
                 $at = $sw.ElapsedMilliseconds
-                $d = Diff $ref $s
+                $d = Get-Changed $ref $s
                 if ($null -eq $first) { $first = $d }
                 $s.Dispose()
                 if ($d -lt 0.02) { break }
@@ -129,15 +147,16 @@ foreach ($start in 'normal', 'background') {
         }
         Start-Sleep 2
         (Shot "$start-3-reopened").Dispose()
-        Write-Host "     ${Name}: $start reopened $(Mb) MB"
+        Write-Host "     ${Name}: $start reopened $(Mb) MB, GPU $(Gpu)"
         # 隠れている間に大きさが変わっても、戻したとき今の大きさで描けること。
         Hide-App
         [void][W]::SetWindowPos($win, $zero, 0, 0, 1010, 660, 0x0014)
         Show-App
         Start-Sleep 2
         $s = Shot "$start-4-resized"
-        Check ((Diff $ref $s) -lt 0.25) "$start redraws after a hidden resize"
+        Check ((Get-Changed $ref $s) -lt 0.25) "$start redraws after a hidden resize"
         Check (-not $proc.HasExited) "$start still running"
+        foreach ($f in '1-open', '2-hidden', '3-reopened', '4-resized') { Log-Shot "$start-$f" }
     } finally {
         if (-not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
     }
