@@ -456,14 +456,14 @@ impl ActionSpec {
     pub fn lcd() -> Vec<Self> {
         vec![
             Self::new("lcd_image", section::DISPLAY, "画像 / GIF を表示")
-                .help("PNG・JPEG・GIF。中央を正方形に切り出して表示します")
+                .help("PNG・JPEG・GIF・WebP。中央を正方形に切り出して表示します")
                 .confirm(
                     "選んだ画像をクーラー本体へ送ります。先に NZXT CAM を終了してください。\n\n\
                      この機種では、画像を何度も続けて送ると本体が応答しなくなることがあると\
                      報告されています。そのときはパソコンの電源を切り、電源ユニットのスイッチも \
                      30 秒ほど切ると戻ります。",
                 )
-                .file(&["png", "jpg", "jpeg", "gif"]),
+                .file(&["png", "jpg", "jpeg", "gif", "webp"]),
             Self::new("lcd_liquid", section::DISPLAY, "水温の表示に戻す")
                 .help("本体に入っている標準の表示です"),
         ]

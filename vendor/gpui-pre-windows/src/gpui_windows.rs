@@ -16,6 +16,7 @@ mod platform;
 mod system_notifications;
 mod system_settings;
 mod util;
+mod virtual_file; // DEVHUB
 mod vsync;
 mod window;
 mod wrapper;

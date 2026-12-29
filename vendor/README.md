@@ -13,6 +13,7 @@
 | `gpui-pre-windows/src/gpu_timer.rs` (新規) | `DEVHUB_GPUI_GPUTIME=1` のときだけ動く GPU タイムスタンプ計測 |
 | `gpui-pre-windows/src/directx_renderer.rs`, `shaders.hlsl`, `build.rs` | backdrop 用パスとシェーダーの組み込み |
 | `gpui-pre-windows/src/directx_renderer.rs`, `events.rs`, `window.rs` | 窓が隠れている間、窓の大きさに比例するテクスチャを手放す (`park` / `unpark`) |
+| `gpui-pre-windows/src/virtual_file.rs` (新規), `window.rs`, `gpui_windows.rs` | ブラウザの画像 (実体の無いファイル) のドロップを一時ファイルにして受け取る |
 
 `Cargo.toml.orig` は crates.io 配布物のもの。行末が原本と違うため、単純な diff は行数が膨らむ。
 差分を取るなら `diff --strip-trailing-cr` を使う。
@@ -24,6 +25,10 @@
 3. 背景 (`/tech` と GPUI の glass) が崩れていないことを実機で見る。
 
 ## 履歴
+
+- 2026-12-29: ドロップで `CFSTR_FILECONTENTS` を受け取れるようにした。書き込み先は `%TEMP%\gpui-dropped-files`、
+  消すのはアプリ側 (`device-hub/src/lcdlib.rs`)。受け取れないものを重ねている間は禁止の印を出す
+  (上流は常にコピーの印)。確認は `scripts/check-drop.ps1` (CI の手動実行)。
 
 - 2026-12-29: 窓が隠れたら (`WM_SHOWWINDOW` 0) スワップチェーン・MSAA・ぼかしのテクスチャを 1x1 に縮め、
   見える直前に戻して描き直す。文字とアイコンのアトラスは残す。`ResizeBuffers` の前にシェーダー入力の束縛も外す。

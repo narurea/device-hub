@@ -1145,7 +1145,11 @@ impl accesskit::ActionHandler for A11yActionHandler {
 }
 
 #[implement(IDropTarget)]
-struct WindowsDragDropHandler(pub Rc<WindowsWindowInner>);
+struct WindowsDragDropHandler(
+    pub Rc<WindowsWindowInner>,
+    RefCell<Option<PathBuf>>, // DEVHUB: 離されたときに中身を書く一時ファイル
+    Cell<DROPEFFECT>,         // DEVHUB: 今のドラッグを受け取れるか
+);
 
 impl WindowsDragDropHandler {
     fn handle_drag_drop(&self, input: PlatformInput) {
@@ -1175,7 +1179,21 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
                 tymed: TYMED_HGLOBAL.0 as _,
             };
             let cursor_position = POINT { x: pt.x, y: pt.y };
-            if idata_obj.QueryGetData(&config as _) == S_OK {
+            // DEVHUB: ファイルの実体が無いもの (ブラウザの画像など)
+            let virtual_file = (idata_obj.QueryGetData(&config as _) != S_OK)
+                .then(|| crate::virtual_file::reserve(idata_obj))
+                .flatten();
+            self.1.replace(virtual_file.clone());
+            if let Some(path) = virtual_file {
+                *pdweffect = DROPEFFECT_COPY;
+                let mut position = cursor_position;
+                ScreenToClient(self.0.hwnd, &mut position).ok().log_err();
+                let scale_factor = self.0.state.scale_factor.get();
+                self.handle_drag_drop(PlatformInput::FileDrop(FileDropEvent::Entered {
+                    position: logical_point(position.x as f32, position.y as f32, scale_factor),
+                    paths: ExternalPaths(SmallVec::from_iter([path])),
+                }));
+            } else if idata_obj.QueryGetData(&config as _) == S_OK {
                 *pdweffect = DROPEFFECT_COPY;
                 let Some(mut idata) = idata_obj.GetData(&config as _).log_err() else {
                     return Ok(());
@@ -1208,6 +1226,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
             } else {
                 *pdweffect = DROPEFFECT_NONE;
             }
+            self.2.set(*pdweffect); // DEVHUB
             self.0
                 .drop_target_helper
                 .DragEnter(self.0.hwnd, idata_obj, &cursor_position, *pdweffect)
@@ -1224,7 +1243,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
     ) -> windows::core::Result<()> {
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
         unsafe {
-            *pdweffect = DROPEFFECT_COPY;
+            *pdweffect = self.2.get(); // DEVHUB: 受け取れないものには禁止の印を出す
             self.0
                 .drop_target_helper
                 .DragOver(&cursor_position, *pdweffect)
@@ -1264,6 +1283,10 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
         let idata_obj = pdataobj.ok()?;
+        // DEVHUB: 書けなければファイルが無いまま渡る。受け取る側が確かめる。
+        if let Some(path) = self.1.take() {
+            crate::virtual_file::write(idata_obj, &path).log_err();
+        }
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
         unsafe {
             *pdweffect = DROPEFFECT_COPY;
@@ -1518,7 +1541,7 @@ fn get_module_handle() -> HMODULE {
 
 fn register_drag_drop(window: &Rc<WindowsWindowInner>) -> Result<()> {
     let window_handle = window.hwnd;
-    let handler = WindowsDragDropHandler(window.clone());
+    let handler = WindowsDragDropHandler(window.clone(), RefCell::new(None), Cell::new(DROPEFFECT_NONE));
     // The lifetime of `IDropTarget` is handled by Windows, it won't release until
     // we call `RevokeDragDrop`.
     // So, it's safe to drop it here.

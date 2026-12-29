@@ -4,6 +4,7 @@
 //! `<最後に使った時刻 ms>-<中身のハッシュ>.<拡張子>` と、一覧用の `<ハッシュ>.thumb.png`。
 
 use std::hash::{DefaultHasher, Hasher};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -74,14 +75,61 @@ fn parse(d: &Path, file: &Path) -> Option<Entry> {
     let (used, hash) = file.file_stem()?.to_str()?.split_once('-')?;
     let ext = file.extension()?.to_str()?;
     let ours = hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit());
-    (ours && matches!(ext, "png" | "jpg" | "jpeg" | "gif")).then_some(())?;
+    (ours && matches!(ext, "png" | "jpg" | "jpeg" | "gif" | "webp")).then_some(())?;
     Some(Entry {
         used: used.parse().ok()?,
         file: file.to_path_buf(),
         thumb: d.join(format!("{hash}.thumb.png")),
-        gif: ext == "gif",
+        gif: ext == "gif" || ext == "webp" && webp_moves(file),
         hash: hash.to_string(),
     })
+}
+
+/// 拡張ヘッダー (VP8X) の「動く」の印。
+fn webp_moves(file: &Path) -> bool {
+    let mut h = [0u8; 21];
+    let read = std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut h));
+    read.is_ok() && &h[12..16] == b"VP8X" && h[20] & 2 != 0
+}
+
+/// 液晶に出せる形式か、送る前に確かめる。だめなら利用者向けの理由。
+pub fn check(file: &Path) -> Result<(), &'static str> {
+    use image::ImageFormat::{Gif, Jpeg, Png, WebP};
+    let mut head = vec![];
+    std::fs::File::open(file)
+        .and_then(|f| f.take(64).read_to_end(&mut head))
+        .map_err(|_| {
+            "画像を受け取れませんでした。一度保存してから、そのファイルをドラッグしてください"
+        })?;
+    match image::guess_format(&head) {
+        Ok(Png | Jpeg | Gif | WebP) => Ok(()),
+        _ => Err("この形式は使えません。使えるのは PNG・JPEG・GIF・WebP です (動画は使えません)"),
+    }
+}
+
+/// ブラウザからのドラッグを受けた一時ファイルの置き場所 (vendor の `virtual_file.rs` と同じ)。
+fn dropped_dir() -> PathBuf {
+    std::env::temp_dir().join("gpui-dropped-files")
+}
+
+/// 使い終わった一時ファイルを消す。それ以外の場所のファイルには触らない。
+pub fn discard(file: &Path) {
+    if file.parent() == Some(&*dropped_dir()) {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+/// 残っている一時ファイルを `keep` 以外すべて消す。
+pub fn discard_others(keep: &Path) {
+    for e in std::fs::read_dir(dropped_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        if e.path() != keep {
+            discard(&e.path());
+        }
+    }
 }
 
 fn add_to(d: &Path, src: &Path) -> std::io::Result<()> {
@@ -90,11 +138,11 @@ fn add_to(d: &Path, src: &Path) -> std::io::Result<()> {
     let mut h = DefaultHasher::new();
     h.write(&bytes);
     let hash = format!("{:016x}", h.finish());
-    let ext = src
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("png")
-        .to_lowercase();
+    // 拡張子は当てにならない (ブラウザからのドラッグなど) ので中身で決める。
+    let ext = image::guess_format(&bytes)
+        .ok()
+        .and_then(|f| f.extensions_str().first())
+        .unwrap_or(&"png");
     let old = scan(d);
     // 時計が戻っても、いま使ったものが必ず先頭に来るようにする。
     let now = SystemTime::now()
@@ -103,7 +151,7 @@ fn add_to(d: &Path, src: &Path) -> std::io::Result<()> {
         .max(old.first().map_or(0, |e| e.used + 1));
     match old.iter().find(|e| e.hash == hash) {
         Some(e) => {
-            let ext = e.file.extension().and_then(|x| x.to_str()).unwrap_or(&ext);
+            let ext = e.file.extension().and_then(|x| x.to_str()).unwrap_or(ext);
             std::fs::rename(&e.file, d.join(format!("{now}-{hash}.{ext}")))?;
         }
         None => {
@@ -155,6 +203,21 @@ mod tests {
         // 履歴 15 + 縮小版 15 + 自分が作っていない 1 個。
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), KEEP * 2 + 1);
         assert!(d.join("memo.png").exists());
+        // 拡張子が違っていても中身の形式で残す。動く WebP には印が付く。
+        let webp = src.join("x.gif");
+        let bytes = include_bytes!("../../devhub-hid/testdata/anim.webp");
+        std::fs::write(&webp, bytes).unwrap();
+        assert!(check(&webp).is_ok());
+        add_to(&d, &webp).unwrap();
+        let top = &scan(&d)[0];
+        assert!(top.gif && top.file.extension().unwrap() == "webp");
+        // 動画と、受け取れなかったもの。
+        let mp4 = src.join("x.mp4");
+        std::fs::write(&mp4, b"\0\0\0\x20ftypisom\0\0\0\0").unwrap();
+        assert!(check(&mp4).is_err() && check(&src.join("none")).is_err());
+        // 一時置き場の外は消さない。
+        discard(&mp4);
+        assert!(mp4.exists());
         // 画像でないものは入れない。
         let bad = src.join("x.png");
         std::fs::write(&bad, "nope").unwrap();

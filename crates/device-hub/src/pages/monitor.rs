@@ -6,6 +6,11 @@ use crate::{lcdlib, theme, ui};
 use devhub_core::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+/// 窓のどこにドラッグしていても、液晶のプレビューを光らせるための印。
+pub const DROP_GROUP: &str = "drop";
 
 fn icon_of(kind: SensorKind) -> &'static str {
     match kind {
@@ -49,6 +54,48 @@ impl Shell {
         ui::grid2(cards)
     }
 
+    /// 窓に画像がドロップされた。液晶タブを開いているときだけ受け取る。
+    pub fn drop_files(&mut self, files: &[PathBuf], cx: &mut Context<Self>) {
+        let Some(file) = files.first().cloned() else {
+            return;
+        };
+        let spec = self
+            .cur()
+            .filter(|_| self.tab == Tab::Display && self.modal.is_none())
+            .and_then(|s| s.caps.as_ref())
+            .and_then(|c| c.actions.iter().find(|a| a.id == "lcd_image").cloned());
+        let (Some(a), Some(id)) = (spec, self.device_id()) else {
+            return lcdlib::discard(&file);
+        };
+        let busy = self.cur().is_some_and(|s| s.running.is_some());
+        let refused = busy
+            .then_some("別の操作を実行中です")
+            .or(lcdlib::check(&file).err());
+        if let Some(why) = refused {
+            lcdlib::discard(&file);
+            return self.toast(why, true, cx);
+        }
+        lcdlib::discard_others(&file);
+        // 注意書きは、このアプリからまだ一度も送っていないときだけ出す。
+        match a.confirm.clone().filter(|_| lcdlib::recent().is_empty()) {
+            Some(text) => {
+                let label = a.label.clone();
+                let run = Rc::new(
+                    move |this: &mut Shell, _: &mut Window, cx: &mut Context<Shell>| {
+                        this.hub
+                            .run_action(&id, &a.id, &a.label, Some(file.clone()));
+                        cx.notify();
+                    },
+                );
+                self.confirm(&label, &text, "実行", a.danger, run, cx);
+            }
+            None => {
+                self.hub.run_action(&id, &a.id, &a.label, Some(file));
+                cx.notify();
+            }
+        }
+    }
+
     /// 液晶に出ているはずのもの (このアプリで最後に選んだ表示)。
     fn display_preview(&self) -> impl IntoElement {
         let p = theme::pal();
@@ -57,6 +104,7 @@ impl Shell {
             .rounded_full()
             .border_4()
             .border_color(p.ctrl)
+            .group_drag_over::<ExternalPaths>(DROP_GROUP, |s| s.border_color(p.accent))
             .overflow_hidden()
             .flex()
             .items_center()
@@ -81,7 +129,9 @@ impl Shell {
             .items_center()
             .gap(px(8.))
             .child(round)
-            .child(ui::faint("このアプリで最後に選んだ表示です"))
+            .child(ui::faint(
+                "ブラウザやフォルダから、画像や GIF をここへドラッグできます",
+            ))
     }
 
     /// 液晶に出した画像の履歴。押すとその画像に切り替える。

@@ -2020,6 +2020,8 @@ impl Render for Shell {
                     cx.notify();
                 }),
             )
+            .group(crate::pages::monitor::DROP_GROUP)
+            .on_drop(cx.listener(|this, e: &ExternalPaths, _, cx| this.drop_files(e.paths(), cx)))
             .child(motion::track("root-size"))
             // 壁紙
             .child(

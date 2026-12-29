@@ -13,6 +13,7 @@ use crate::kraken::{ask, ask_for, drain, lost};
 use crate::transport::Channel;
 use devhub_core::backend::{HubError, HubResult};
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
+use image::codecs::webp::WebPDecoder;
 use image::{imageops, AnimationDecoder, Delay, DynamicImage, Frame, Rgba, RgbaImage};
 use std::io::{self, BufReader, Write};
 use std::path::Path;
@@ -102,14 +103,15 @@ fn bad_image(e: impl std::fmt::Display) -> HubError {
     HubError::Invalid(format!("画像を読めません ({e})"))
 }
 
-/// PNG / JPEG / GIF を開き、中央を正方形に切り出して液晶の大きさと向きに合わせる。
+/// PNG / JPEG / GIF / WebP を開き、中央を正方形に切り出して液晶の大きさと向きに合わせる。
 pub fn prepare(path: &Path, orientation: u8) -> HubResult<Picture> {
     let reader = image::ImageReader::open(path)
         .and_then(|r| r.with_guessed_format())
         .map_err(bad_image)?;
-    if reader.format() == Some(image::ImageFormat::Gif) {
+    use image::ImageFormat::{Gif, WebP};
+    if matches!(reader.format(), Some(Gif | WebP)) {
         let bytes = std::fs::read(path).map_err(bad_image)?;
-        if gif_frames(&bytes)?.take(2).count() > 1 {
+        if moves(&bytes)? {
             return prepare_gif(&bytes, orientation, SIDE, GIF_MAX);
         }
     }
@@ -150,7 +152,28 @@ fn fit(src: &RgbaImage, orientation: u8, side: u32) -> RgbaImage {
     }
 }
 
+fn is_webp(bytes: &[u8]) -> bool {
+    image::guess_format(bytes).ok() == Some(image::ImageFormat::WebP)
+}
+
+fn webp(bytes: &[u8]) -> HubResult<WebPDecoder<io::Cursor<&[u8]>>> {
+    WebPDecoder::new(io::Cursor::new(bytes)).map_err(bad_image)
+}
+
+/// 2 コマ以上あるか。
+fn moves(bytes: &[u8]) -> HubResult<bool> {
+    Ok(if is_webp(bytes) {
+        webp(bytes)?.has_animation()
+    } else {
+        gif_frames(bytes)?.take(2).count() > 1
+    })
+}
+
+/// 動く画像 (GIF / WebP) のコマ。前のコマに重ねたあとの絵が出てくる。
 fn gif_frames(bytes: &[u8]) -> HubResult<image::Frames<'_>> {
+    if is_webp(bytes) {
+        return Ok(webp(bytes)?.into_frames());
+    }
     Ok(GifDecoder::new(BufReader::new(io::Cursor::new(bytes)))
         .map_err(bad_image)?
         .into_frames())
@@ -177,7 +200,7 @@ impl Write for Capped<'_> {
     }
 }
 
-/// GIF を作り直す。`cap` に収まらなければ、再生の速さを保ったままコマを間引く。
+/// 動く画像を液晶用の GIF に作り直す。`cap` に収まらなければ、再生の速さを保ったままコマを間引く。
 fn prepare_gif(bytes: &[u8], orientation: u8, side: u32, cap: usize) -> HubResult<Picture> {
     let mut step = 1;
     while step <= MAX_STEP {
@@ -645,6 +668,16 @@ mod tests {
         let f = gif_frames(b).unwrap().collect_frames().unwrap();
         let ms = f.iter().map(|f| f.delay().numer_denom_ms());
         (f.len(), ms.map(|(n, d)| n / d).sum())
+    }
+
+    #[test]
+    fn animated_webp_becomes_a_gif() {
+        // 16×16・3 コマ・各 120ms。
+        let src = include_bytes!("../testdata/anim.webp");
+        assert!(moves(src).unwrap());
+        let p = prepare_gif(src, 0, 32, 1 << 20).unwrap();
+        assert!(p.data.starts_with(b"GIF89a"));
+        assert_eq!(length_ms(&p.data), (3, 360));
     }
 
     #[test]

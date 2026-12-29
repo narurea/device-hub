@@ -1231,6 +1231,9 @@ fn worker(
                         (true, "lcd_liquid", _) => crate::lcdlib::set_liquid(),
                         _ => {}
                     }
+                    if let Some(f) = &file {
+                        crate::lcdlib::discard(f);
+                    }
                     send(Msg::ActionDone {
                         id: id.clone(),
                         label,

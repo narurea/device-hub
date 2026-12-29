@@ -59,6 +59,25 @@ jobs:
           name: tray-check
           path: shots/
 
+  # 手動実行のときだけ: Edge / Chrome / Firefox から画像をドラッグして受け取れるかを見る。
+  drop-check:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release build
+        run: |
+          rustup show
+          cargo build --release --locked -p device-hub
+      - name: Drop check
+        shell: pwsh
+        run: ./scripts/check-drop.ps1 -Exe target/release/device-hub.exe -Out shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drop-check
+          path: shots/
+
   # main で版 (crates/device-hub/Cargo.toml) が上がっていたら GitHub Release を公開する。
   # アプリの「更新して再起動」はここから exe を取る。
   release:
