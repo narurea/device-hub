@@ -34,7 +34,7 @@ mod imp {
     use windows_sys::Win32::UI::Input::{
         GetRawInputBuffer, GetRawInputData, GetRawInputDeviceInfoW, RegisterRawInputDevices,
         HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_INPUTSINK, RIDI_DEVICENAME,
-        RID_INPUT, RIM_TYPEMOUSE,
+        RIM_TYPEMOUSE, RID_INPUT,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassExW,
@@ -332,11 +332,7 @@ mod imp {
         let hdev = raw.header.hDevice as usize;
         let counts = if raw.header.dwType == RIM_TYPEMOUSE {
             let m = unsafe { raw.data.mouse };
-            Some(
-                m.lLastX
-                    .unsigned_abs()
-                    .saturating_add(m.lLastY.unsigned_abs()),
-            )
+            Some(m.lLastX.unsigned_abs().saturating_add(m.lLastY.unsigned_abs()))
         } else {
             None
         };
@@ -347,7 +343,10 @@ mod imp {
         let mut m = METER.lock().unwrap_or_else(|p| p.into_inner());
         let epoch = *m.epoch.get_or_insert(now);
         let ms = now.duration_since(epoch).as_millis() as u64;
-        m.devs.entry(hdev).or_insert_with(Dev::new).bump(ms, counts);
+        m.devs
+            .entry(hdev)
+            .or_insert_with(Dev::new)
+            .bump(ms, counts);
     }
 
     fn on_input(lp: LPARAM) {
@@ -393,8 +392,9 @@ mod imp {
                         let (hdev, counts) = read_raw(raw);
                         push(hdev, counts, now);
                         // NEXTRAWINPUTBLOCK 相当: header.dwSize をポインタ境界に揃えて進む。
-                        let adv = (raw.header.dwSize as usize + size_of::<usize>() - 1)
-                            & !(size_of::<usize>() - 1);
+                        let adv =
+                            (raw.header.dwSize as usize + size_of::<usize>() - 1)
+                                & !(size_of::<usize>() - 1);
                         p = (p as *const u8).add(adv) as *const RAWINPUT;
                     }
                 }
@@ -537,11 +537,7 @@ mod imp {
             let pct = |q: f32| all_gaps[((all_gaps.len() - 1) as f32 * q) as usize];
             st.gap_stats = Some((pct(0.5), pct(0.95)));
         }
-        st.segs.sort_by(|a, b| {
-            a.age_s
-                .partial_cmp(&b.age_s)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        st.segs.sort_by(|a, b| a.age_s.partial_cmp(&b.age_s).unwrap_or(std::cmp::Ordering::Equal));
         Some(st)
     }
 }

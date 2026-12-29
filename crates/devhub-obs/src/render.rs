@@ -874,8 +874,7 @@ fn draw_mouse_shape(p: &mut Pix, c: &Ctx, m: Option<&MouseLive>, ox: f32, oy: f3
             (Some(m), Some(i)) => (
                 m.depths.get(i).copied(),
                 m.names.get(i).cloned().unwrap_or_else(|| format!("B{i}")),
-                c.vis
-                    .btn_hidden(i, m.names.get(i).map(String::as_str).unwrap_or("")),
+                c.vis.btn_hidden(i, m.names.get(i).map(String::as_str).unwrap_or("")),
             ),
             _ => (None, String::new(), false),
         };
@@ -972,7 +971,9 @@ fn draw_mouse_shape(p: &mut Pix, c: &Ctx, m: Option<&MouseLive>, ox: f32, oy: f3
                 );
             }
             if c.vis.badges {
-                let fast = idx.and_then(|i| m.and_then(|m| m.fast.get(i).copied().flatten()));
+                let fast = idx.and_then(|i| {
+                    m.and_then(|m| m.fast.get(i).copied().flatten())
+                });
                 if b.is_some_and(|b| b.trigger.is_some()) {
                     let trig = b
                         .and_then(|b| b.trigger)

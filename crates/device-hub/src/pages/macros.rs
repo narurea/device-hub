@@ -67,7 +67,11 @@ impl Shell {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(if defined { p.ctrl_hover } else { p.ctrl })
+                            .bg(if defined {
+                                p.ctrl_hover
+                            } else {
+                                p.ctrl
+                            })
                             .text_size(px(theme::T_SMALL))
                             .font_weight(FontWeight::BOLD)
                             .text_color(if defined { p.fg } else { p.faint })

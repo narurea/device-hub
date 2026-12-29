@@ -115,13 +115,7 @@ pub fn caps(model: &LamzuModel, transport: Transport, sensor: u8) -> Capabilitie
         // 公式: 無線は PollingRateWireless = 1000;2000;4000;8000。
         &[(1000, "1K"), (2000, "2K"), (4000, "4K"), (8000, "8K")]
     } else {
-        &[
-            (500, "500"),
-            (1000, "1K"),
-            (2000, "2K"),
-            (4000, "4K"),
-            (8000, "8K"),
-        ]
+        &[(500, "500"), (1000, "1K"), (2000, "2K"), (4000, "4K"), (8000, "8K")]
     };
     let lod_opts: Vec<ChoiceOpt> = lods
         .iter()
@@ -136,15 +130,11 @@ pub fn caps(model: &LamzuModel, transport: Transport, sensor: u8) -> Capabilitie
         .collect();
 
     let mut settings = vec![
-        SettingSpec::choice(
-            "polling_wireless",
-            PERFORMANCE,
-            "ポーリングレート",
-            opts(polling),
-        )
-        .help("マウスのデータ更新頻度 (Hz)"),
-        SettingSpec::toggle("hyper_mode", PERFORMANCE, "競技モード")
-            .help("OFF 時はハイスピードモード。最高の性能と電池持ちを両立するよう調整されたモード"),
+        SettingSpec::choice("polling_wireless", PERFORMANCE, "ポーリングレート", opts(polling))
+            .help("マウスのデータ更新頻度 (Hz)"),
+        SettingSpec::toggle("hyper_mode", PERFORMANCE, "競技モード").help(
+            "OFF 時はハイスピードモード。最高の性能と電池持ちを両立するよう調整されたモード",
+        ),
         SettingSpec::toggle("tracking_mode", PERFORMANCE, "20K FPS")
             .help("20kHz スキャンの極限性能モード。競技モードより電力消費が大きい")
             .enabled_when(
@@ -184,21 +174,14 @@ pub fn caps(model: &LamzuModel, transport: Transport, sensor: u8) -> Capabilitie
     ]);
     if model.sensor_offset {
         settings.push(
-            SettingSpec::slider(
-                "sensor_offset",
-                SENSOR,
-                "センサー中心オフセット",
-                -5.,
-                5.,
-                1.,
-                "",
-            )
-            .help("センサーの中心位置の補正 (公式 SensorCenterOffset)"),
+            SettingSpec::slider("sensor_offset", SENSOR, "センサー中心オフセット", -5., 5., 1., "")
+                .help("センサーの中心位置の補正 (公式 SensorCenterOffset)"),
         );
     }
     settings.extend([
-        SettingSpec::slider("debounce", CLICK, "デバウンスタイム", 0., 15., 1., "ms")
-            .help("低すぎるとダブルクリックが起きることがあります。ゲーム向けの推奨は 2–4ms"),
+        SettingSpec::slider("debounce", CLICK, "デバウンスタイム", 0., 15., 1., "ms").help(
+            "低すぎるとダブルクリックが起きることがあります。ゲーム向けの推奨は 2–4ms",
+        ),
         SettingSpec::toggle("rapid_left", CLICK, "高速トリガー (左クリック)")
             .help("アルゴリズムでキー応答を最速化 — 誤ってダブルクリックする可能性があります"),
         SettingSpec::toggle("rapid_right", CLICK, "高速トリガー (右クリック)")
@@ -207,11 +190,7 @@ pub fn caps(model: &LamzuModel, transport: Transport, sensor: u8) -> Capabilitie
             "bhop_dir",
             CLICK,
             "スクロールBhop",
-            opts(&[
-                (0, "オフ"),
-                (2, "スクロールアップ"),
-                (3, "スクロールダウン"),
-            ]),
+            opts(&[(0, "オフ"), (2, "スクロールアップ"), (3, "スクロールダウン")]),
         )
         .help("最初のスクロール信号を無効化し、応答時間内に 2 回目が無ければスクロールしません"),
         SettingSpec::choice(
@@ -257,12 +236,7 @@ pub fn caps(model: &LamzuModel, transport: Transport, sensor: u8) -> Capabilitie
                     id,
                     LIGHTING,
                     name,
-                    opts(&[
-                        (6, "バッテリー"),
-                        (11, "DPI"),
-                        (10, "ポーリングレート"),
-                        (12, "信号"),
-                    ]),
+                    opts(&[(6, "バッテリー"), (11, "DPI"), (10, "ポーリングレート"), (12, "信号")]),
                 )
                 .when("dongle_led", SettingValue::Bool(true)),
             );
@@ -295,16 +269,10 @@ pub fn caps(model: &LamzuModel, transport: Transport, sensor: u8) -> Capabilitie
             xy_split: true,
             stage_colors: true,
             stage_toggle: false,
-            buttons: [
-                "左クリック",
-                "右クリック",
-                "ホイールクリック",
-                "戻る",
-                "進む",
-            ]
-            .iter()
-            .map(|n| ButtonSlot { name: (*n).into() })
-            .collect(),
+            buttons: ["左クリック", "右クリック", "ホイールクリック", "戻る", "進む"]
+                .iter()
+                .map(|n| ButtonSlot { name: (*n).into() })
+                .collect(),
             button_kinds: vec![
                 ButtonActionKind::Mouse,
                 ButtonActionKind::Key,

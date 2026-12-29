@@ -34,9 +34,9 @@ pub mod monsgeek;
 #[allow(dead_code)]
 mod mousefit;
 mod mousefit8;
+mod saved;
 /// 生 HID チャネル。診断 example (axraw 等) が直接フレームを投げるために公開。
 #[doc(hidden)]
-mod saved;
 pub mod transport;
 mod walkplay;
 mod xsyd;

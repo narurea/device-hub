@@ -217,7 +217,10 @@ fn eval_rules(
     // 同キーの最新の定義 (最後尾の非空) を優先 — 無ければ記録値。
     for r in rules {
         let k = rule_key(r);
-        if !states.contains_key(&k) || contributors.contains_key(&k) || !emitted.insert(k.clone()) {
+        if !states.contains_key(&k)
+            || contributors.contains_key(&k)
+            || !emitted.insert(k.clone())
+        {
             continue;
         }
         let name = rules
@@ -408,7 +411,9 @@ impl Shell {
                 let mut restored = 0;
                 for a in states.values() {
                     if !a.on_leave.is_empty()
-                        && self.apply_profile_named(&a.device, &a.on_leave).is_some()
+                        && self
+                            .apply_profile_named(&a.device, &a.on_leave)
+                            .is_some()
                     {
                         restored += 1;
                     }

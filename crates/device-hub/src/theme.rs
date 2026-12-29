@@ -418,12 +418,7 @@ mod tests {
                 let field = over(p.ctrl, card);
                 let raised = over(p.raised, field);
                 for (what, c) in [("fg", p.fg), ("sub", p.sub), ("faint", p.faint)] {
-                    for (on, bg) in [
-                        ("panel", p.solid),
-                        ("card", card),
-                        ("field", field),
-                        ("raised", raised),
-                    ] {
+                    for (on, bg) in [("panel", p.solid), ("card", card), ("field", field), ("raised", raised)] {
                         // 選択中の板には本文色しか載せない。
                         if on == "raised" && what != "fg" {
                             continue;

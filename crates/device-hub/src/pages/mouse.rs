@@ -199,13 +199,7 @@ impl Shell {
             .max()
             .unwrap_or(1)
             .max(1600) as f32;
-        let mut bars = div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .items_end()
-            .gap(px(6.))
-            .h(px(150.));
+        let mut bars = div().flex().flex_1().min_w_0().items_end().gap(px(6.)).h(px(150.));
         for (i, s) in ms.stages.iter().enumerate() {
             let on = i == sel;
             let active = i == ms.active_stage;

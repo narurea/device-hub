@@ -458,28 +458,16 @@ impl Shell {
         // 終了は app.rs の tick が poll_meas_end を見て行う。
         let measuring = self.poll_meas_end.is_some();
         let meas_btn = (!keyboard).then(|| {
-            let label = if measuring {
-                "計測中…"
-            } else {
-                "5 秒間計測"
-            };
-            ui::button(
-                "poll-measure",
-                label,
-                Some("timer"),
-                Btn::Ghost,
-                cx,
-                |this, w, cx| {
-                    if this.poll_meas_end.is_some() {
-                        return;
-                    }
-                    this.poll_meas_end =
-                        Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
-                    this.poll_meas_result = None;
-                    crate::cursor::clip_to_window(w);
-                    cx.notify();
-                },
-            )
+            let label = if measuring { "計測中…" } else { "5 秒間計測" };
+            ui::button("poll-measure", label, Some("timer"), Btn::Ghost, cx, |this, w, cx| {
+                if this.poll_meas_end.is_some() {
+                    return;
+                }
+                this.poll_meas_end = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
+                this.poll_meas_result = None;
+                crate::cursor::clip_to_window(w);
+                cx.notify();
+            })
             .when(measuring, |d| d.opacity(0.5))
         });
 
@@ -547,9 +535,7 @@ impl Shell {
             col = col.when_some(st.counts_per_sec, |d, c| {
                 let mut line = format!("移動量 {c:.0}/秒 → この速度・DPI の上限 ≒ {c:.0} Hz");
                 if st.low_frac.is_some_and(|f| f > 0.5) {
-                    line = format!(
-                        "{line} (ほぼ1カウント/レポート — DPI を上げて速く動かすと伸びます)"
-                    );
+                    line = format!("{line} (ほぼ1カウント/レポート — DPI を上げて速く動かすと伸びます)");
                 }
                 d.child(ui::faint(line))
             });
@@ -558,10 +544,7 @@ impl Shell {
         if measuring {
             let left = self
                 .poll_meas_end
-                .map(|e| {
-                    e.saturating_duration_since(std::time::Instant::now())
-                        .as_secs_f32()
-                })
+                .map(|e| e.saturating_duration_since(std::time::Instant::now()).as_secs_f32())
                 .unwrap_or(0.);
             col = col.child(
                 div()
@@ -577,12 +560,7 @@ impl Shell {
             if cnt > 0. {
                 line = format!("{line} · 移動量 {cnt:.0}/秒");
             }
-            col = col.child(
-                div()
-                    .text_size(px(theme::T_SMALL))
-                    .text_color(p.accent)
-                    .child(line),
-            );
+            col = col.child(div().text_size(px(theme::T_SMALL)).text_color(p.accent).child(line));
         }
         col = col.child(ui::faint(if keyboard {
             "OS に到達したキーボード input report の実測です。キー状態が変わるたびに report が来るため、入力中のみカウントされます (idle 中のポーリングは OS には届きません)。"
@@ -590,13 +568,9 @@ impl Shell {
             "OS に到達した input report の実測です (Raw Input)。マウスは動いた分しか report を送らないため、「ピーク」が実際のポーリングに最も近い値です。正確に見るには DPI を 3200 以上にして速く大きく円を描いてください。"
         }));
         Some(
-            ui::card_titled(
-                "ポーリング実測",
-                "gauge",
-                meas_btn.map(|b| b.into_any_element()),
-            )
-            .child(col)
-            .into_any_element(),
+            ui::card_titled("ポーリング実測", "gauge", meas_btn.map(|b| b.into_any_element()))
+                .child(col)
+                .into_any_element(),
         )
     }
 

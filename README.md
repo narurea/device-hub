@@ -20,9 +20,9 @@ with a quiet, Windows-like design.
   rapid-trigger / release points, deadzones, lighting, advanced keys
   (DKS/MPT/MT/TGL/SOCD/RS), macros, live travel-depth display, calibration.
 - **USB DAC** — parametric EQ editing.
-- **Liquid cooler** (NZXT Kraken 2024 Elite; LCD not yet verified on
-  hardware) — coolant temperature, pump and fan speed, and pictures / GIFs on
-  the round LCD. Pump and fan speeds are not changed.
+- **Liquid cooler** (NZXT Kraken 2024 Elite; LCD and speed control not yet
+  verified on hardware) — coolant temperature, pump and fan speed control with
+  safe minimums, and pictures / GIFs on the round LCD.
 - **Process automation** — apply saved profiles when a specific app becomes
   foreground, with automatic restore on leave (multi-device profiles supported).
 - **OBS overlay plugin** (`devhub_obs.dll`) — live key/button press-depth source

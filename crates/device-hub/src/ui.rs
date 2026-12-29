@@ -144,14 +144,7 @@ pub fn row_with(label: &str, help: Option<Div>, control: impl IntoElement) -> Di
                 )
                 .children(help),
         )
-        .child(
-            div()
-                .flex_none()
-                .ml_auto()
-                .flex()
-                .items_center()
-                .child(control),
-        )
+        .child(div().flex_none().ml_auto().flex().items_center().child(control))
 }
 
 /// 区切りの無い行 (カードの先頭用)。
@@ -190,7 +183,9 @@ pub fn pick(d: Stateful<Div>, on: bool, cx: &Context<Shell>) -> Stateful<Div> {
             .font_weight(FontWeight::SEMIBOLD)
             .shadow(lift())
     } else {
-        d.bg(p.ctrl).text_color(p.sub).hover(|s| s.bg(p.ctrl_hover))
+        d.bg(p.ctrl)
+            .text_color(p.sub)
+            .hover(|s| s.bg(p.ctrl_hover))
     };
     keyable(d, cx)
 }
@@ -562,22 +557,16 @@ pub fn slider_curve(
                         .child(motion::track(rect_key))
                         .child(
                             // 左右に丸みぶんはみ出させ、取っ手の右側まで 1 枚で塗る。
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top_0()
-                                .h_full()
-                                .w(relative(ts))
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .left(px(-r))
-                                        .right(px(-r))
-                                        .top_0()
-                                        .h_full()
-                                        .rounded(px(r))
-                                        .bg(accent),
-                                ),
+                            div().absolute().left_0().top_0().h_full().w(relative(ts)).child(
+                                div()
+                                    .absolute()
+                                    .left(px(-r))
+                                    .right(px(-r))
+                                    .top_0()
+                                    .h_full()
+                                    .rounded(px(r))
+                                    .bg(accent),
+                            ),
                         )
                         .child(
                             div()
@@ -673,11 +662,7 @@ pub fn fmt_num(v: f32, step: f32, unit: &str) -> String {
 
 /// 選択肢を 1 本に並べたときに文字が欠けない幅の見積もり (px)。`pad` は 1 つあたりの余白。
 pub fn seg_width(labels: &[String], pad: f32) -> f32 {
-    let w = |s: &String| {
-        s.chars()
-            .map(|c| if c.is_ascii() { 8. } else { 13. })
-            .sum::<f32>()
-    };
+    let w = |s: &String| s.chars().map(|c| if c.is_ascii() { 8. } else { 13. }).sum::<f32>();
     let widest = labels.iter().map(w).fold(0., f32::max);
     labels.len() as f32 * (widest + pad) + 6.
 }
@@ -704,24 +689,24 @@ pub fn segmented(
     // 動く選択面。
     row = row.when(selected < n, |row| {
         row.child(
-            div()
-                .absolute()
-                .top(px(3.))
-                .bottom(px(3.))
-                .left(px(3.))
-                .right(px(3.))
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .left(relative(x / n as f32))
-                        .w(relative(1. / n as f32))
-                        .rounded(px(theme::R_IN))
-                        .bg(p.raised)
-                        .shadow(lift()),
-                ),
-        )
+        div()
+            .absolute()
+            .top(px(3.))
+            .bottom(px(3.))
+            .left(px(3.))
+            .right(px(3.))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(relative(x / n as f32))
+                    .w(relative(1. / n as f32))
+                    .rounded(px(theme::R_IN))
+                    .bg(p.raised)
+                    .shadow(lift()),
+            ),
+    )
     });
     for (i, o) in options.iter().enumerate() {
         let f = f.clone();
@@ -794,7 +779,11 @@ pub fn select(
                 .text_ellipsis()
                 .child(current.to_string()),
         )
-        .child(div().relative().child(icon("chevrons-up-down", 13., p.sub)))
+        .child(
+            div()
+                .relative()
+                .child(icon("chevrons-up-down", 13., p.sub)),
+        )
         .on_click(cx.listener(move |this, _, w, cx| {
             let f = f.clone();
             this.open_popup(

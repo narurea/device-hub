@@ -421,7 +421,7 @@ impl Shell {
                             } else {
                                 let mut s = format!("ピーク · 平均 {:.0}", st.hz);
                                 if let Some((med, _)) = st.gap_stats {
-                                    s = format!("{s} · 推定周期 {med:.3}ms",);
+                                    s = format!("{s} · 推定周期 {med:.3}ms", );
                                 }
                                 s
                             })),

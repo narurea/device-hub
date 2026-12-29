@@ -355,20 +355,9 @@ impl SettingSpec {
     /// 簡易水冷の丸い液晶: 明るさと向き。
     pub fn lcd() -> Vec<Self> {
         let turn = ["0°", "90°", "180°", "270°"];
-        let turn = turn
-            .iter()
-            .enumerate()
-            .map(|(i, l)| ChoiceOpt::new(i as _, *l));
+        let turn = turn.iter().enumerate().map(|(i, l)| ChoiceOpt::new(i as _, *l));
         vec![
-            Self::slider(
-                "lcd_brightness",
-                section::DISPLAY,
-                "明るさ",
-                0.,
-                100.,
-                1.,
-                "%",
-            ),
+            Self::slider("lcd_brightness", section::DISPLAY, "明るさ", 0., 100., 1., "%"),
             Self::choice("lcd_orientation", section::DISPLAY, "向き", turn.collect())
                 .help("画像や GIF は、向きを変えたあとに履歴から選び直してください"),
         ]

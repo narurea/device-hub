@@ -233,25 +233,13 @@ pub fn resolve() -> Option<&'static Api> {
             ),
             props_add_int_slider: need!(
                 "obs_properties_add_int_slider",
-                unsafe extern "C" fn(
-                    *mut c_void,
-                    *const u8,
-                    *const u8,
-                    i32,
-                    i32,
-                    i32,
-                ) -> *mut c_void
+                unsafe extern "C" fn(*mut c_void, *const u8, *const u8, i32, i32, i32)
+                    -> *mut c_void
             ),
             props_add_float_slider: need!(
                 "obs_properties_add_float_slider",
-                unsafe extern "C" fn(
-                    *mut c_void,
-                    *const u8,
-                    *const u8,
-                    f64,
-                    f64,
-                    f64,
-                ) -> *mut c_void
+                unsafe extern "C" fn(*mut c_void, *const u8, *const u8, f64, f64, f64)
+                    -> *mut c_void
             ),
             props_add_color: need!(
                 "obs_properties_add_color",

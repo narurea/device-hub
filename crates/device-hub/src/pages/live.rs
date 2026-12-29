@@ -280,12 +280,7 @@ impl Shell {
                                         .child(m.label()),
                                 ),
                         )
-                        .child(
-                            div()
-                                .text_size(px(theme::T_SMALL))
-                                .text_color(p.faint)
-                                .child(m.desc()),
-                        )
+                        .child(div().text_size(px(theme::T_SMALL)).text_color(p.faint).child(m.desc()))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.prefs.livefx.mode = m;
                             this.prefs.save();
