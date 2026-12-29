@@ -129,15 +129,14 @@ impl Shell {
                             Some("image"),
                             Btn::Glass,
                             cx,
-                            |this, _, cx| {
-                                if let Some(f) = rfd::FileDialog::new()
-                                    .add_filter("画像", &["png", "jpg", "jpeg"])
-                                    .pick_file()
-                                {
+                            |this, window, cx| {
+                                let dlg = rfd::AsyncFileDialog::new()
+                                    .add_filter("画像", &["png", "jpg", "jpeg"]);
+                                this.ask_file(dlg, false, window, cx, |this, f, cx| {
                                     this.prefs.wallpaper = Some(f.display().to_string());
                                     this.prefs.save();
                                     cx.notify();
-                                }
+                                });
                             },
                         ))
                         .when(wall.is_some(), |d| {
@@ -336,32 +335,34 @@ impl Shell {
         let cur = env!("CARGO_PKG_VERSION");
         let busy = self.app_update_busy;
         let upd = self.app_update.clone();
-        let mut update_body = ui::body()
-            .pb(px(8.))
-            .child(ui::row_first(
-                "現在のバージョン",
-                Some(match &upd {
-                    Some(u) if u.newer => "新しいバージョンがあります",
-                    Some(_) => "最新版です",
-                    None => "GitHub (narurea/device-hub) の公開版と比べます",
-                }),
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(ui::sub(format!("v{cur}")))
-                    .child(ui::button(
-                        "app-update-now",
-                        if busy { "確認中…" } else { "更新を確認" },
-                        Some("refresh-cw"),
-                        Btn::Glass,
-                        cx,
-                        |this, _, cx| {
-                            this.check_app_update(true, cx);
-                            cx.notify();
-                        },
-                    )),
-            ));
+        let mut update_body = ui::body().pb(px(8.)).child(ui::row_first(
+            "現在のバージョン",
+            Some(match &upd {
+                Some(u) if u.newer => "新しいバージョンがあります",
+                Some(_) => "最新版です",
+                None => "GitHub (narurea/device-hub) の公開版と比べます",
+            }),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(ui::sub(format!("v{cur}")))
+                .child(ui::button(
+                    "app-update-now",
+                    if busy {
+                        "確認中…"
+                    } else {
+                        "更新を確認"
+                    },
+                    Some("refresh-cw"),
+                    Btn::Glass,
+                    cx,
+                    |this, _, cx| {
+                        this.check_app_update(true, cx);
+                        cx.notify();
+                    },
+                )),
+        ));
         if let Some(u) = upd.as_ref().filter(|u| u.newer) {
             let url = u.url.clone();
             let installable = u.asset.is_some();

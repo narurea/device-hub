@@ -25,7 +25,9 @@ impl Shell {
             div()
                 .flex()
                 .py(px(7.))
-                .when(!first.replace(false), |d| d.border_t_1().border_color(p.hair))
+                .when(!first.replace(false), |d| {
+                    d.border_t_1().border_color(p.hair)
+                })
                 .child(
                     div()
                         .w(px(150.))
@@ -33,7 +35,13 @@ impl Shell {
                         .text_color(p.sub)
                         .child(k.to_string()),
                 )
-                .child(div().flex_1().text_size(px(theme::T_HEAD)).text_color(p.fg).child(v))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(theme::T_HEAD))
+                        .text_color(p.fg)
+                        .child(v),
+                )
         };
         let info_card = ui::card_titled("デバイス情報", "info", None).child(
             ui::body()
@@ -166,7 +174,12 @@ impl Shell {
                                 .text_color(if active { p.on_accent } else { p.sub })
                                 .child(format!("P{}", i + 1)),
                         )
-                        .child(div().flex_1().text_size(px(theme::T_HEAD)).child(shown.clone()))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(theme::T_HEAD))
+                                .child(shown.clone()),
+                        )
                         .when(active, |d| d.child(ui::chip("使用中", p.ok)));
                     if !active {
                         row = row.child(ui::button(
@@ -232,15 +245,14 @@ impl Shell {
                         Some("download"),
                         Btn::Glass,
                         cx,
-                        move |this, _, cx| {
+                        move |this, window, cx| {
                             let Some(st) = this.cur().and_then(|s| s.state.clone()) else {
                                 return;
                             };
-                            let file = rfd::FileDialog::new()
+                            let dlg = rfd::AsyncFileDialog::new()
                                 .set_file_name(format!("{}.devhub.json", name.replace(' ', "_")))
-                                .add_filter("Device Hub", &["json"])
-                                .save_file();
-                            if let Some(f) = file {
+                                .add_filter("Device Hub", &["json"]);
+                            this.ask_file(dlg, true, window, cx, move |this, f, cx| {
                                 match serde_json::to_string_pretty(&st)
                                     .map(|s| std::fs::write(&f, s))
                                 {
@@ -252,7 +264,7 @@ impl Shell {
                                     Ok(Err(e)) => this.toast(format!("保存に失敗: {e}"), true, cx),
                                     Err(e) => this.toast(format!("保存に失敗: {e}"), true, cx),
                                 }
-                            }
+                            });
                         },
                     ),
                 ))
@@ -265,13 +277,10 @@ impl Shell {
                         Some("upload"),
                         Btn::Glass,
                         cx,
-                        |this, _, cx| {
-                            let Some(f) = rfd::FileDialog::new()
-                                .add_filter("Device Hub", &["json"])
-                                .pick_file()
-                            else {
-                                return;
-                            };
+                        |this, window, cx| {
+                            let dlg = rfd::AsyncFileDialog::new()
+                                .add_filter("Device Hub", &["json"]);
+                            this.ask_file(dlg, false, window, cx, |this, f, cx| {
                             let parsed = std::fs::read_to_string(&f)
                                 .map_err(|e| e.to_string())
                                 .and_then(|s| {
@@ -349,6 +358,7 @@ impl Shell {
                                 }
                                 Err(e) => this.toast(format!("読み込めません: {e}"), true, cx),
                             }
+                            });
                         },
                     ),
                 )),
@@ -382,7 +392,12 @@ impl Shell {
                     .py(px(7.))
                     .when(i > 0, |d| d.border_t_1().border_color(p.hair))
                     .child(ui::icon("bookmark", 15., p.accent))
-                    .child(div().flex_1().text_size(px(theme::T_HEAD)).child(pr.name.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(theme::T_HEAD))
+                            .child(pr.name.clone()),
+                    )
                     .child(ui::button(
                         format!("pre-apply-{i}"),
                         "適用",

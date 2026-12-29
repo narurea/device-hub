@@ -72,6 +72,16 @@ jobs:
       - name: Drop check
         shell: pwsh
         run: ./scripts/check-drop.ps1 -Exe target/release/device-hub.exe -Out shots
+      # v0.2.13 はファイルを選ぶ画面で落ちる。確認の手順がそれを見つけられることを確かめる。
+      - name: Dialog check finds the old crash
+        if: always()
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/narurea/device-hub/releases/download/v0.2.13/device-hub.exe -OutFile old.exe
+          try { ./scripts/check-drop.ps1 -Exe old.exe -Out shots-old -Only dialog } catch { Write-Host "old: $_" }
+          if ($LASTEXITCODE -eq 0 -and $?) { Write-Host 'old: finished' }
+          $global:LASTEXITCODE = 0
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

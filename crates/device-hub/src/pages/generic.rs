@@ -5,6 +5,7 @@ use crate::ui::{self, Btn};
 use devhub_core::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 /// section の表示順と見出し。
@@ -310,6 +311,32 @@ impl Shell {
         }
     }
 
+    /// ファイルを選ぶ画面を開き、選ばれたら `then` を呼ぶ (取り消しなら何もしない)。
+    ///
+    /// **同期版の `rfd::FileDialog` を UI スレッドで使わないこと。** 開いている間に窓の描き直しなどが
+    /// 割り込み、使用中の GPUI に入り直してアプリごと落ちる (v0.2.13 までの不具合)。
+    pub fn ask_file(
+        &mut self,
+        dlg: rfd::AsyncFileDialog,
+        save: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, PathBuf, &mut Context<Self>) + 'static,
+    ) {
+        let dlg = dlg.set_parent(window);
+        cx.spawn(async move |this: WeakEntity<Shell>, cx: &mut AsyncApp| {
+            let picked = if save {
+                dlg.save_file().await
+            } else {
+                dlg.pick_file().await
+            };
+            if let Some(f) = picked {
+                let _ = this.update(cx, |this, cx| then(this, f.path().to_path_buf(), cx));
+            }
+        })
+        .detach();
+    }
+
     pub fn start_action(&mut self, a: &ActionSpec, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.device_id() else { return };
         if self.cur().and_then(|s| s.running.as_ref()).is_some() {
@@ -336,25 +363,21 @@ impl Shell {
         let a = a.clone();
         let (title, confirm, danger) = (a.label.clone(), a.confirm.clone(), a.danger);
         let run = Rc::new(
-            move |this: &mut Shell, _: &mut Window, cx: &mut Context<Shell>| {
-                let file = match &a.file {
-                    Some(exts) => {
-                        let exts: Vec<&str> = exts.iter().map(|s| s.as_str()).collect();
-                        let dlg = rfd::FileDialog::new().add_filter("file", &exts);
-                        let picked = if a.save {
-                            dlg.set_file_name("device-hub-config.json").save_file()
-                        } else {
-                            dlg.pick_file()
-                        };
-                        match picked {
-                            Some(f) => Some(f),
-                            None => return,
-                        }
-                    }
-                    None => None,
+            move |this: &mut Shell, window: &mut Window, cx: &mut Context<Shell>| {
+                let Some(exts) = &a.file else {
+                    this.hub.run_action(&id, &a.id, &a.label, None);
+                    cx.notify();
+                    return;
                 };
-                this.hub.run_action(&id, &a.id, &a.label, file);
-                cx.notify();
+                let mut dlg = rfd::AsyncFileDialog::new().add_filter("file", exts);
+                if a.save {
+                    dlg = dlg.set_file_name("device-hub-config.json");
+                }
+                let (id, a) = (id.clone(), a.clone());
+                this.ask_file(dlg, a.save, window, cx, move |this, f, cx| {
+                    this.hub.run_action(&id, &a.id, &a.label, Some(f));
+                    cx.notify();
+                });
             },
         );
         if let Some(c) = &confirm {

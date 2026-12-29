@@ -116,11 +116,15 @@ pub fn row(label: &str, help: Option<&str>, control: impl IntoElement) -> Div {
 /// 説明の部分を自前で作る行。
 pub fn row_with(label: &str, help: Option<Div>, control: impl IntoElement) -> Div {
     let p = theme::pal();
+    // 窓が狭いときは、文字をつぶさずに操作部を次の行へ送る。
+    let label_w = if help.is_some() { 170. } else { 90. };
     div()
         .relative()
         .flex()
+        .flex_wrap()
         .items_center()
-        .gap(px(16.))
+        .gap_x(px(16.))
+        .gap_y(px(6.))
         .min_h(px(46.))
         .py(px(7.))
         .border_t_1()
@@ -128,7 +132,7 @@ pub fn row_with(label: &str, help: Option<Div>, control: impl IntoElement) -> Di
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(px(label_w))
                 .flex()
                 .flex_col()
                 .gap(px(1.))
@@ -140,7 +144,7 @@ pub fn row_with(label: &str, help: Option<Div>, control: impl IntoElement) -> Di
                 )
                 .children(help),
         )
-        .child(div().flex_none().flex().items_center().child(control))
+        .child(div().flex_none().ml_auto().flex().items_center().child(control))
 }
 
 /// 区切りの無い行 (カードの先頭用)。
