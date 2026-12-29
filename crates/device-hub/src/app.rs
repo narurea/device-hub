@@ -1730,8 +1730,7 @@ impl Shell {
                         settings_sel,
                         Route::Settings,
                         cx,
-                    ))
-                    .child(self.theme_switch(cx)),
+                    )),
             )
     }
 
@@ -1912,35 +1911,6 @@ impl Shell {
                 this.open_device(id.clone());
                 cx.notify();
             }))
-    }
-
-    fn theme_switch(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = theme::pal();
-        let light = theme::is_light();
-        let opt = |id: &'static str, icon: &'static str, on: bool, cx: &mut Context<Self>| {
-            ui::keyable(div().id(id), cx)
-                .flex_1()
-                .h(px(30.))
-                .rounded(px(theme::R_IN))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .when(on, |d| d.bg(p.raised))
-                .child(ui::icon(icon, 15., if on { p.fg } else { p.sub }))
-                .on_click(
-                    cx.listener(move |this, _, _, cx| this.set_light(id == "theme-light", cx)),
-                )
-        };
-        div()
-            .mt(px(8.))
-            .p(px(3.))
-            .flex()
-            .gap(px(3.))
-            .rounded(px(theme::R_CTRL))
-            .bg(p.ctrl)
-            .child(opt("theme-dark", "moon", !light, cx))
-            .child(opt("theme-light", "sun", light, cx))
     }
 
     // ------------------------------------------------------------------ 本文
