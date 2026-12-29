@@ -103,8 +103,7 @@ function Check([bool]$ok, [string]$what) {
 
 $env:DEVHUB_DEMO = '1'
 foreach ($start in 'normal', 'background') {
-    $err = Join-Path (Resolve-Path $Out) "$Name-$start.err"
-    $opt = @{ FilePath = (Resolve-Path $Exe); PassThru = $true; RedirectStandardError = $err }
+    $opt = @{ FilePath = (Resolve-Path $Exe); PassThru = $true }
     if ($start -eq 'background') { $opt.ArgumentList = '--background' }
     $proc = Start-Process @opt
     $win = Wait-For { $h = [W]::Find($proc.Id, 'Device HUB'); if ($h -ne $zero) { $h } }
@@ -159,7 +158,6 @@ foreach ($start in 'normal', 'background') {
         Check (-not $proc.HasExited) "$start still running"
         foreach ($f in '1-open', '2-hidden', '3-reopened', '4-resized') { Log-Shot "$start-$f" }
     } finally {
-        Get-Content $err -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "     $_" }
         if (-not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
     }
 }

@@ -360,9 +360,7 @@ impl DirectXRenderer {
         self.pipelines.backdrops.release_textures();
         self.resize_buffers(1, 1)?;
         self.parked = true;
-        let t = std::time::Instant::now();
         self.finish_gpu_work();
-        eprintln!("PARK {}x{} waited {:?} visible {}", self.width, self.height, t.elapsed(), unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(self.hwnd) }.as_bool());
         Ok(())
     }
 
@@ -401,10 +399,8 @@ impl DirectXRenderer {
         if !self.parked {
             return Ok(false);
         }
-        let t = std::time::Instant::now();
         self.resize_buffers(self.width, self.height)?;
         self.parked = false;
-        eprintln!("UNPARK {}x{} {:?} visible {}", self.width, self.height, t.elapsed(), unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(self.hwnd) }.as_bool());
         Ok(true)
     }
 
