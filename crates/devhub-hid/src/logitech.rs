@@ -1422,6 +1422,7 @@ impl LogitechDriver {
             battery: has_batt,
             peq: None,
             firmware_feed: None,
+            sensors: vec![],
         }
     }
 

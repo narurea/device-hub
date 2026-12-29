@@ -53,6 +53,11 @@ fn dev_list(shell: &Shell) -> Vec<(DeviceId, String)> {
     devices
         .into_iter()
         .filter(|d| d.supported)
+        // 測定値だけの機器には適用する設定が無い。
+        .filter(|d| {
+            let caps = shell.hub.session(&d.id).and_then(|s| s.caps.as_ref());
+            caps.is_none_or(|c| c.configurable())
+        })
         .map(|d| {
             let name = shell
                 .prefs

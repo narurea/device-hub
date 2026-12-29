@@ -71,6 +71,9 @@ docs/FRONTEND.md        フロントエンドの構造
   オンボードプロファイル 0x8100 で DPI・ボタン割り当て・レートを本体保存、0x8061 で 8K)、
   `monsgeek.rs` — FUN60 Ultra (RY5088。ライティング・RT・作動点/リリース・上下 DZ・キーマップ・ポーリング・
   KB オプション・キャリブレーション)。PROTOCOL_NOTES §6/§7、読み取り専用診断 example `lgprobe` / `mgprobe`。
+- 追加 (2026-12-29、**実機未検証**): `kraken.rs` — NZXT Kraken 2024 Elite RGB (1e71:3012) の水温・ポンプ/ファン回転数の
+  **読み取りのみ** (`Capabilities::sensors` + `DeviceDriver::sensors` → 状態タブ)。PROTOCOL_NOTES §8、診断 `krakenprobe`。
+  次は液晶 → ポンプ/ファン制御の順 (制御は最低回転数の制限と高温時 100% が必須)。
 
 ## ビルド / 実行
 
@@ -82,6 +85,7 @@ DEVHUB_FAST=1 cargo run -p device-hub    # GPU ガラス無効
 cargo run -p devhub-hid --example enum   # HID 列挙
 cargo run -p devhub-hid --example lgprobe  # Logitech HID++ の機能・オンボードメモリ (読み取りのみ)
 cargo run -p devhub-hid --example mgprobe  # MonsGeek RY5088 の版・設定 (読み取りのみ)
+cargo run -p devhub-hid --example krakenprobe  # NZXT Kraken の IF 一覧と水温・回転数 (読み取りのみ)
 cargo run -p devhub-obs --example preview # OBS 無しでオーバーレイ描画を PNG 確認
 cargo clippy --workspace
 ```

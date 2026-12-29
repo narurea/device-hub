@@ -44,6 +44,8 @@ impl fmt::Display for DeviceId {
 pub enum DeviceKind {
     Mouse,
     Keyboard,
+    /// 簡易水冷などの冷却装置。
+    Cooler,
     /// レシーバー単体など。
     Other,
 }
@@ -78,6 +80,8 @@ pub enum DriverKind {
     Logitech,
     /// MonsGeek / Akko 磁気軸キーボード (RongYuan RY5088、64B feature report、FFFF:02)。
     Monsgeek,
+    /// NZXT Kraken (水冷)。水温・回転数の読み取りのみ。
+    Kraken,
     /// 未割り当て (検出だけできる)。
     Unsupported,
 }
@@ -310,6 +314,65 @@ impl SettingSpec {
     pub fn enabled_when(mut self, id: &str, v: SettingValue, note: &str) -> Self {
         self.enabled_when = Some((id.into(), v, note.into()));
         self
+    }
+}
+
+/// 測定値の種類 (単位と桁を決める)。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SensorKind {
+    /// °C
+    Temperature,
+    /// rpm
+    Speed,
+    /// 出力 %
+    Duty,
+}
+
+impl SensorKind {
+    /// 表示用の文字列。読めていない値は「—」。
+    pub fn format(self, v: Option<f32>) -> String {
+        match (self, v) {
+            (_, None) => "—".into(),
+            (SensorKind::Temperature, Some(v)) => format!("{v:.1} °C"),
+            (SensorKind::Speed, Some(v)) => format!("{v:.0} rpm"),
+            (SensorKind::Duty, Some(v)) => format!("{v:.0}%"),
+        }
+    }
+}
+
+/// 読み取り専用の測定値 1 つの宣言。
+#[derive(Clone, Debug, PartialEq)]
+pub struct SensorSpec {
+    /// 同じ group の値は 1 枚のカードにまとまる ("ポンプ" など)。続けて並べること。
+    pub group: String,
+    pub label: String,
+    pub kind: SensorKind,
+    /// サイドバーとホームにも出す代表値 (1 台に 1 つ)。
+    pub summary: bool,
+}
+
+impl SensorSpec {
+    pub fn new(group: &str, label: &str, kind: SensorKind) -> Self {
+        Self {
+            group: group.into(),
+            label: label.into(),
+            kind,
+            summary: false,
+        }
+    }
+
+    /// 簡易水冷の並び: 水温 / ポンプ (回転数, 出力) / ファン (回転数, 出力)。
+    pub fn cooler() -> Vec<Self> {
+        use SensorKind::*;
+        let mut v = vec![
+            Self::new("水温", "", Temperature),
+            Self::new("ポンプ", "回転数", Speed),
+            Self::new("ポンプ", "出力", Duty),
+            Self::new("ファン", "回転数", Speed),
+            Self::new("ファン", "出力", Duty),
+        ];
+        v[0].summary = true;
+        v
     }
 }
 
@@ -1149,6 +1212,8 @@ pub struct Capabilities {
     pub peq: Option<PeqCaps>,
     /// 公式ファームウェアの配布元 (更新通知用)。無い機種は None。
     pub firmware_feed: Option<FirmwareFeed>,
+    /// 読み取り専用の測定値 (水温・回転数など)。値は `DeviceDriver::sensors` が同じ並びで返す。
+    pub sensors: Vec<SensorSpec>,
 }
 
 /// 公式ファームウェアの配布元 (更新の「通知」だけ。書き込みは行わない)。
@@ -1177,7 +1242,17 @@ impl Capabilities {
             battery: false,
             peq: None,
             firmware_feed: None,
+            sensors: vec![],
         }
+    }
+    /// 書き換えられる設定を 1 つでも持つか (測定値だけの機器ではプリセットや元に戻すを出さない)。
+    pub fn configurable(&self) -> bool {
+        !self.settings.is_empty()
+            || !self.lighting.is_empty()
+            || self.profiles.is_some()
+            || self.mouse.is_some()
+            || self.keyboard.is_some()
+            || self.peq.is_some()
     }
     pub fn setting(&self, id: &str) -> Option<&SettingSpec> {
         self.settings.iter().find(|s| s.id == id)

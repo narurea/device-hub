@@ -758,6 +758,7 @@ impl DeviceDriver for MonsgeekDriver {
             battery: false,
             peq: None,
             firmware_feed: None,
+            sensors: vec![],
         }
     }
 

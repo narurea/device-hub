@@ -41,6 +41,7 @@ pub enum Route {
 /// デバイス画面のタブ (caps から出し分ける)。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
+    Monitor,
     Dpi,
     Buttons,
     Performance,
@@ -58,6 +59,7 @@ pub enum Tab {
 impl Tab {
     pub fn label(self) -> &'static str {
         match self {
+            Tab::Monitor => "状態",
             Tab::Dpi => "DPI",
             Tab::Buttons => "ボタン",
             Tab::Performance => "性能",
@@ -74,6 +76,7 @@ impl Tab {
     }
     pub fn icon(self) -> &'static str {
         match self {
+            Tab::Monitor => "activity",
             Tab::Dpi => "crosshair",
             Tab::Buttons => "mouse-pointer-click",
             Tab::Performance => "gauge",
@@ -104,6 +107,9 @@ pub fn tab_of_section(section: &str, keyboard: bool) -> Tab {
 pub fn tabs_for(caps: &Capabilities) -> Vec<Tab> {
     let mut v = vec![];
     let kb = caps.keyboard.is_some();
+    if !caps.sensors.is_empty() {
+        v.push(Tab::Monitor);
+    }
     if let Some(m) = &caps.mouse {
         v.push(Tab::Dpi);
         if !m.buttons.is_empty() {
@@ -497,6 +503,9 @@ impl Shell {
                         this.hub.scan();
                         if ticks.is_multiple_of(15) {
                             this.hub.poll_battery();
+                        }
+                        if !this.offscreen() {
+                            this.hub.poll_sensors();
                         }
                         this.mem_tick();
                         this.after_update_tick(ticks, cx);
@@ -1781,12 +1790,8 @@ impl Shell {
             .get(&d.id.0)
             .cloned()
             .unwrap_or_else(|| d.name.clone());
-        let icon = match d.kind {
-            DeviceKind::Mouse => "mouse",
-            DeviceKind::Keyboard => "keyboard",
-            DeviceKind::Other if d.driver == DriverKind::Walkplay => "headphones",
-            DeviceKind::Other => "usb",
-        };
+        let icon = ui::device_icon(d);
+        let reading = self.hub.sensor_summary(&d.id);
         let sub = if !d.supported {
             "未対応".to_string()
         } else if d.asleep {
@@ -1865,6 +1870,7 @@ impl Shell {
                             .when(pending, |d| d.child(ui::sync_dot(true))),
                     ),
             )
+            .when_some(reading, |dv, r| dv.child(ui::reading_pill(r)))
             .when_some(
                 d.battery.and_then(|b| b.percent.map(|pc| (pc, b.charging))),
                 |dv, (pc, ch)| {
@@ -2102,6 +2108,21 @@ fn window_hwnd(window: &Window) -> isize {
 }
 
 impl Shell {
+    /// 最小化中・トレイに隠れている (画面に出ていないので表示用の問い合わせは要らない)。
+    #[cfg(windows)]
+    fn offscreen(&self) -> bool {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::IsIconic;
+        self.hwnd != 0
+            && (unsafe { IsIconic(HWND(self.hwnd as _)).as_bool() }
+                || crate::resident::window_hidden(self.hwnd))
+    }
+
+    #[cfg(not(windows))]
+    fn offscreen(&self) -> bool {
+        false
+    }
+
     /// メモリ管理 (2 秒ティックから呼ぶ)。
     /// - 最小化中: 毎回ワーキングセットを OS に返す (描画が止まるので ~5MB に縮む)。
     /// - 背面 (非アクティブ) 中: 遷移時に一度トリム + メモリ優先度を
@@ -2112,19 +2133,16 @@ impl Shell {
     /// - 前面に戻ったら優先度を NORMAL に戻す。
     #[cfg(windows)]
     fn mem_tick(&mut self) {
-        use windows::Win32::Foundation::HWND;
         use windows::Win32::System::Threading::{
             GetCurrentProcess, SetProcessInformation, SetProcessWorkingSetSize,
             MEMORY_PRIORITY_BELOW_NORMAL, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_NORMAL,
             ProcessMemoryPriority,
         };
-        use windows::Win32::UI::WindowsAndMessaging::IsIconic;
         if self.hwnd == 0 {
             return;
         }
         // トレイに隠している間も最小化と同じ扱い (描画は止まり、メモリは OS へ返す)。
-        let iconic = unsafe { IsIconic(HWND(self.hwnd as _)).as_bool() }
-            || crate::resident::window_hidden(self.hwnd);
+        let iconic = self.offscreen();
         let inactive = iconic || !self.last_window_active;
         unsafe {
             let trim = || {

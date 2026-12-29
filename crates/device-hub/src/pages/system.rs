@@ -38,7 +38,15 @@ impl Shell {
         let info_card = ui::card_titled("デバイス情報", "info", None).child(
             ui::body()
                 .pb(px(14.))
-                .child(kv("製品", format!("{} {}", info.vendor, info.name)))
+                .child(kv(
+                    "製品",
+                    // 製品名が自分でメーカー名を名乗るときは重ねない。
+                    if info.name.starts_with(&info.vendor) {
+                        info.name.clone()
+                    } else {
+                        format!("{} {}", info.vendor, info.name)
+                    },
+                ))
                 .child(kv("VID:PID", format!("{:04X}:{:04X}", info.vid, info.pid)))
                 .child(kv(
                     "ファームウェア",
@@ -58,15 +66,17 @@ impl Shell {
                         DriverKind::Lamzu => "LAMZU Aurora 互換".into(),
                         DriverKind::Logitech => "Logitech HID++ 2.0 (G HUB 置換)".into(),
                         DriverKind::Monsgeek => "MonsGeek RY5088 (app.monsgeek.com 互換)".into(),
+                        DriverKind::Kraken => "NZXT Kraken (読み取りのみ)".into(),
                         DriverKind::Unsupported => "未対応".into(),
                     },
                 ))
                 .child(kv("ID", info.id.0.clone())),
         );
 
-        let model = info.model.clone();
-        let presets = self.presets_card(&model, cx);
-        let mut cards: Vec<AnyElement> = vec![info_card.into_any_element(), presets];
+        let mut cards: Vec<AnyElement> = vec![info_card.into_any_element()];
+        if caps.configurable() {
+            cards.push(self.presets_card(&info.model, cx));
+        }
 
         // ---- ファームウェア更新 (あれば最上段へ)
         if let Some(up) = self
@@ -343,7 +353,9 @@ impl Shell {
                     ),
                 )),
         );
-        cards.push(backup.into_any_element());
+        if caps.configurable() {
+            cards.push(backup.into_any_element());
+        }
 
         cards.extend(self.section_cards(Tab::System, window, cx));
         ui::grid2(cards).into_any_element()

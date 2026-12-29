@@ -66,6 +66,11 @@ pub enum Msg {
         id: DeviceId,
         battery: Battery,
     },
+    /// 測定値 (`Capabilities::sensors` の並び)。
+    Sensors {
+        id: DeviceId,
+        res: Result<Vec<Option<f32>>, String>,
+    },
     Travel {
         id: DeviceId,
         depths: Vec<f32>,
@@ -123,6 +128,7 @@ enum Job {
         file: Option<PathBuf>,
     },
     Battery,
+    Sensors,
     Travel(bool),
     /// 実測レポートレートを 1 回取る。
     PollRate,
@@ -185,6 +191,10 @@ pub struct Session {
     pub progress: Option<(String, Option<f32>)>,
     /// バッテリー低下を通知済みか。
     pub low_battery_warned: bool,
+    /// 最新の測定値。読めていない間は空。
+    pub sensors: Vec<Option<f32>>,
+    /// 直近の測定に失敗した理由。
+    pub sensors_err: Option<String>,
     /// ユーザー起点の読み込み — 完了したらトーストを出す (裏の prefetch では出さない)。
     pub read_notify: bool,
     /// 実測の input report レート。Raw Input で計測、UI が定期的に取得。
@@ -343,6 +353,8 @@ impl Hub {
                 buttons: vec![],
                 progress: None,
                 low_battery_warned: false,
+                sensors: vec![],
+                sensors_err: None,
                 read_notify: notify,
                 switching_profile: false,
                 switch_failed: false,
@@ -450,6 +462,24 @@ impl Hub {
         }
     }
 
+    /// 測定値を持つデバイスに今の値を聞く (窓が見えている間だけ呼ぶ)。
+    pub fn poll_sensors(&self) {
+        for s in self.sessions.values() {
+            if s.ready() && s.caps.as_ref().is_some_and(|c| !c.sensors.is_empty()) {
+                let _ = s.tx.send(Job::Sensors);
+            }
+        }
+    }
+
+    /// サイドバーとホームに出す代表値 ("32.4 °C" など)。
+    pub fn sensor_summary(&self, id: &DeviceId) -> Option<String> {
+        let s = self.sessions.get(id)?;
+        let specs = &s.caps.as_ref()?.sensors;
+        let i = specs.iter().position(|x| x.summary)?;
+        let v = s.sensors.get(i).copied().flatten()?;
+        Some(specs[i].kind.format(Some(v)))
+    }
+
     /// 残量が分かっているデバイス (G HUB 互換の窓口へ渡す)。デモは出さない。
     ///
     /// 一覧 (`devices`) ではなくセッションの情報を使う — 受信機の中の製品名は
@@ -471,7 +501,7 @@ impl Hub {
                         kind: match s.info.kind {
                             DeviceKind::Mouse => devhub_ghub::Kind::Mouse,
                             DeviceKind::Keyboard => devhub_ghub::Kind::Keyboard,
-                            DeviceKind::Other => devhub_ghub::Kind::Other,
+                            DeviceKind::Cooler | DeviceKind::Other => devhub_ghub::Kind::Other,
                         },
                         pid: s.info.pid,
                         logitech: s.info.driver == DriverKind::Logitech,
@@ -881,6 +911,16 @@ impl Hub {
                 }
                 None
             }
+            Msg::Sensors { id, res } => {
+                if let Some(s) = self.sessions.get_mut(&id) {
+                    // 失敗したら古い値を残さない (止まった水温を今の値に見せない)。
+                    (s.sensors, s.sensors_err) = match res {
+                        Ok(v) => (v, None),
+                        Err(e) => (vec![], Some(e)),
+                    };
+                }
+                None
+            }
             Msg::Travel { id, depths, axis } => {
                 if let Some(s) = self.sessions.get_mut(&id) {
                     if s.travel_on {
@@ -1199,6 +1239,24 @@ fn worker(
                     }),
                     _ => true,
                 },
+                Job::Sensors => {
+                    // 前回切れたと分かったら開き直してから読む (スリープ復帰など)。
+                    if driver.is_none() {
+                        driver = backend.driver(&id).ok();
+                    }
+                    let res = match &driver {
+                        Some(d) => d.sensors(),
+                        None => Err(HubError::Disconnected),
+                    };
+                    if matches!(res, Err(HubError::Disconnected)) {
+                        backend.invalidate(&id);
+                        driver = None;
+                    }
+                    send(Msg::Sensors {
+                        id: id.clone(),
+                        res: res.map_err(|e| e.to_string()),
+                    })
+                }
                 Job::PollRate => {
                     // Raw Input の到達レート (プロセス内計測 — ドライバ不要)。
                     send(Msg::PollRate {
@@ -1955,5 +2013,68 @@ mod worker_queue_tests {
             filter: PeqFilter::Peak,
         }]);
         assert!(state_compatible(&caps, &peq).is_err());
+    }
+
+    /// 1 台目のハンドルは死んでいて、開き直すと読める水冷 (スリープ復帰の再現)。
+    struct FlakyHub(std::sync::atomic::AtomicUsize);
+    struct Cooler(bool);
+
+    impl HubBackend for FlakyHub {
+        fn scan(&self) -> HubResult<Vec<DeviceInfo>> {
+            Ok(vec![])
+        }
+        fn driver(&self, _: &DeviceId) -> HubResult<Arc<dyn DeviceDriver>> {
+            Ok(Arc::new(Cooler(self.0.fetch_add(1, Ordering::SeqCst) > 0)))
+        }
+    }
+
+    impl DeviceDriver for Cooler {
+        fn info(&self) -> DeviceInfo {
+            let hub = devhub_core::demo::DemoHub::new();
+            let list = hub.scan().unwrap();
+            list.into_iter()
+                .find(|d| d.kind == DeviceKind::Cooler)
+                .unwrap()
+        }
+        fn caps(&self) -> Capabilities {
+            Capabilities {
+                sensors: SensorSpec::cooler(),
+                ..Capabilities::empty()
+            }
+        }
+        fn read(&self) -> HubResult<DeviceState> {
+            Err(HubError::Unsupported("read"))
+        }
+        fn apply(&self, _: &Change) -> HubResult<()> {
+            Err(HubError::Unsupported("apply"))
+        }
+        fn sensors(&self) -> HubResult<Vec<Option<f32>>> {
+            if self.0 {
+                Ok(vec![Some(30.)])
+            } else {
+                Err(HubError::Disconnected)
+            }
+        }
+    }
+
+    #[test]
+    fn sensors_reopen_a_dead_handle_on_the_next_poll() {
+        let (out, mut got) = futures::channel::mpsc::unbounded();
+        let (tx, rx) = mpsc::channel();
+        let hub: Arc<dyn HubBackend> = Arc::new(FlakyHub(Default::default()));
+        let id = DeviceId("t".into());
+        for j in [Job::Open, Job::Sensors, Job::Sensors] {
+            tx.send(j).unwrap();
+        }
+        drop(tx);
+        worker(hub, id, rx, out);
+        let mut res = vec![];
+        while let Ok(m) = got.try_recv() {
+            if let Msg::Sensors { res: r, .. } = m {
+                res.push(r);
+            }
+        }
+        assert!(res[0].is_err());
+        assert_eq!(res[1], Ok(vec![Some(30.)]));
     }
 }

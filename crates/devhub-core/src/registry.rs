@@ -298,6 +298,22 @@ pub const KNOWN: &[KnownDevice] = &[
     mg(0x5029, "ry5088-5029"),
     mg(0x502D, "ry5088-502d"),
     mg(0x5030, "ry5088-5030"),
+    // ---------------------------------------------------------------- 水冷 (NZXT)
+    // Kraken 2024 Elite RGB。設定 IF の usage は未確認なので絞らない — **実機未確認**
+    // (`krakenprobe` で IF 一覧を表示できる)。
+    KnownDevice {
+        vid: 0x1E71,
+        pid: 0x3012,
+        usage_page: None,
+        usage: None,
+        kind: DeviceKind::Cooler,
+        vendor: "NZXT",
+        model: "kraken-2024-elite",
+        name: "Kraken Elite",
+        transport: Transport::Wired,
+        driver: DriverKind::Kraken,
+        verified: false,
+    },
 ];
 
 const fn lg(

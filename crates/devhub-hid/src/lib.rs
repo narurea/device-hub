@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex};
 /// ATK 系ドライバ。診断 example (atkread) からも使うので公開。
 #[doc(hidden)]
 pub mod atk;
+/// NZXT Kraken (水冷) の状態読み取り。
+mod kraken;
 #[doc(hidden)]
 pub mod lamzu;
 /// Logitech HID++ 2.0 (G HUB 置換)。診断 example (lgprobe) からも使うので公開。
@@ -60,6 +62,7 @@ fn driver_ready(kind: DriverKind) -> bool {
         DriverKind::Lamzu => true,
         DriverKind::Logitech => true,
         DriverKind::Monsgeek => true,
+        DriverKind::Kraken => true,
         DriverKind::Unsupported => false,
     }
 }
@@ -234,6 +237,7 @@ impl HubBackend for RealHub {
             DriverKind::Lamzu => Arc::new(lamzu::open(dev, info, events)?),
             DriverKind::Logitech => Arc::new(logitech::open(dev, info, events)?),
             DriverKind::Monsgeek => Arc::new(monsgeek::open(dev, info)?),
+            DriverKind::Kraken => Arc::new(kraken::open(dev, info)?),
             DriverKind::Unsupported => {
                 return Err(HubError::NotImplemented("このデバイスのドライバ"))
             }

@@ -11,6 +11,7 @@ pub mod keyboard;
 pub mod lighting;
 pub mod live;
 pub mod macros;
+pub mod monitor;
 pub mod mouse;
 pub mod obs;
 pub mod perf;

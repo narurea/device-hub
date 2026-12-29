@@ -136,6 +136,12 @@ pub trait DeviceDriver: Send + Sync {
         Err(HubError::Unsupported("battery"))
     }
 
+    /// `Capabilities::sensors` と同じ並びの測定値 (読めない値は None)。
+    /// UI は窓が見えている間だけ 2 秒ごとに呼ぶ。
+    fn sensors(&self) -> HubResult<Vec<Option<f32>>> {
+        Err(HubError::Unsupported("sensors"))
+    }
+
     /// 押下深さのリアルタイム値 (mm、layout index 順)。`PerfCaps::live_travel` のときだけ
     /// UI が「ストロークテスト」中に 30Hz 程度で呼ぶ。
     fn live_travel(&self) -> HubResult<Vec<f32>> {

@@ -299,5 +299,6 @@ pub fn caps(model: &LamzuModel, transport: Transport, sensor: u8) -> Capabilitie
         battery: true,
         peq: None,
         firmware_feed: None,
+        sensors: vec![],
     }
 }

@@ -402,6 +402,7 @@ impl DeviceDriver for WalkplayDriver {
                 ],
             }),
             firmware_feed: None,
+            sensors: vec![],
         };
         *self.caps.lock().unwrap_or_else(|p| p.into_inner()) = Some(c.clone());
         c

@@ -1272,7 +1272,7 @@ dependencies = [
 
 [[package]]
 name = "device-hub"
-version = "0.2.10"
+version = "0.2.11"
 dependencies = [
  "devhub-core",
  "devhub-ghub",

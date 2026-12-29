@@ -56,6 +56,7 @@ impl Shell {
                     cx.notify();
                 });
                 let content = match self.tab {
+                    Tab::Monitor => self.page_monitor(cx).into_any_element(),
                     Tab::Dpi => self.page_dpi(window, cx).into_any_element(),
                     Tab::Buttons => self.page_buttons(cx).into_any_element(),
                     Tab::Performance => self.page_performance(window, cx).into_any_element(),
@@ -116,12 +117,9 @@ impl Shell {
             .get(&id.0)
             .cloned()
             .unwrap_or_else(|| info.name.clone());
-        let icon = match info.kind {
-            DeviceKind::Mouse => "mouse",
-            DeviceKind::Keyboard => "keyboard",
-            DeviceKind::Other if info.driver == DriverKind::Walkplay => "headphones",
-            DeviceKind::Other => "usb",
-        };
+        let icon = ui::device_icon(&info);
+        // 測定値だけの機器には、設定まわり (プリセット・元に戻す・同期) を出さない。
+        let configurable = caps.as_ref().is_none_or(|c| c.configurable());
         let mut meta = vec![info.vendor.clone()];
         meta.push(
             match info.transport {
@@ -303,9 +301,11 @@ impl Shell {
                     ),
             )
             .when_some(profile_ctl, |d, c| d.child(c))
-            .when_some(self.preset_quick(&info.model, cx), |d, e| d.child(e))
-            .child(self.undo_redo(cx))
-            .child(sync)
+            .when(configurable, |d| {
+                d.when_some(self.preset_quick(&info.model, cx), |d, e| d.child(e))
+                    .child(self.undo_redo(cx))
+                    .child(sync)
+            })
             .child(ui::icon_button(
                 "reload",
                 "refresh-cw",

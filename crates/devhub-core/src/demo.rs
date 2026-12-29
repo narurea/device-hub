@@ -43,6 +43,7 @@ impl DemoHub {
             )),
             Arc::new(DemoDriver::dac()),
             Arc::new(DemoDriver::lamzu()),
+            Arc::new(DemoDriver::cooler()),
         ];
         drivers.shrink_to_fit();
         Self {
@@ -234,6 +235,46 @@ impl DemoDriver {
         }
     }
 
+    /// 測定値だけを持つ機器 (NZXT Kraken 相当)。
+    fn cooler() -> Self {
+        let state = DeviceState {
+            profile: ProfileState::default(),
+            settings: BTreeMap::new(),
+            mouse: None,
+            keyboard: None,
+            lighting: BTreeMap::new(),
+            peq: None,
+        };
+        Self {
+            info: DeviceInfo {
+                id: DeviceId("demo:kraken".into()),
+                kind: DeviceKind::Cooler,
+                name: "Kraken Elite".into(),
+                vendor: "NZXT".into(),
+                model: "kraken-2024-elite".into(),
+                vid: 0x1E71,
+                pid: 0x3012,
+                transport: Transport::Wired,
+                firmware: Some("1.0.0".into()),
+                dongle_firmware: None,
+                serial: None,
+                driver: DriverKind::Kraken,
+                battery: None,
+                supported: true,
+                asleep: false,
+                board_id: None,
+            },
+            caps: Capabilities {
+                sensors: SensorSpec::cooler(),
+                ..Capabilities::empty()
+            },
+            state: Mutex::new(state.clone()),
+            saved: Mutex::new(Default::default()),
+            factory: state,
+            born: Instant::now(),
+        }
+    }
+
     fn dac() -> Self {
         let caps = dac_caps();
         Self {
@@ -416,6 +457,23 @@ impl DeviceDriver for DemoDriver {
             }
         }
         Ok(())
+    }
+
+    fn sensors(&self) -> HubResult<Vec<Option<f32>>> {
+        if self.caps.sensors.is_empty() {
+            return Err(HubError::Unsupported("sensors"));
+        }
+        // ゆっくり上下する水温と、それに付いていく回転数。
+        let t = self.born.elapsed().as_secs_f32();
+        let k = (t / 20.).sin();
+        let (pump, fan) = (62. + 6. * k, 45. + 8. * k);
+        Ok(vec![
+            Some(31.5 + 1.8 * k),
+            Some(pump * 28.),
+            Some(pump),
+            Some(fan * 18.),
+            Some(fan),
+        ])
     }
 
     fn run_action(&self, id: &str, file: Option<&Path>) -> HubResult<ActionOutcome> {
@@ -833,6 +891,7 @@ pub fn mouse_caps(wireless: bool, magnetic: bool) -> Capabilities {
         battery: wireless,
         peq: None,
         firmware_feed: None,
+        sensors: vec![],
     }
 }
 
@@ -1206,6 +1265,7 @@ pub fn keyboard_caps() -> Capabilities {
         battery: false,
         peq: None,
         firmware_feed: None,
+        sensors: vec![],
     }
 }
 
@@ -1476,6 +1536,7 @@ fn dac_caps() -> Capabilities {
             ],
         }),
         firmware_feed: None,
+        sensors: vec![],
     }
 }
 

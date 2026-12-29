@@ -555,6 +555,7 @@ fn build_caps() -> Capabilities {
         battery: true,
         peq: None,
         firmware_feed: None,
+        sensors: vec![],
     }
 }
 

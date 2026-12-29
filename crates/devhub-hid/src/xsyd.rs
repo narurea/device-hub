@@ -2216,6 +2216,7 @@ fn build_caps(xs: &XsydInfo) -> Capabilities {
         battery: false,
         peq: None,
         firmware_feed: None, // caps() で info の vid/pid から入れ直す
+        sensors: vec![],
     }
 }
 

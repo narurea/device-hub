@@ -96,12 +96,8 @@ impl Shell {
             .get(&d.id.0)
             .cloned()
             .unwrap_or_else(|| d.name.clone());
-        let icon = match d.kind {
-            DeviceKind::Mouse => "mouse",
-            DeviceKind::Keyboard => "keyboard",
-            DeviceKind::Other if d.driver == DriverKind::Walkplay => "headphones",
-            DeviceKind::Other => "usb",
-        };
+        let icon = ui::device_icon(d);
+        let reading = self.hub.sensor_summary(&d.id);
         let status: (String, Hsla) = if !d.supported {
             ("検出済み · ドライバ未実装".into(), p.warn)
         } else if d.asleep {
@@ -155,6 +151,7 @@ impl Shell {
                                     )),
                             )
                             .child(div().flex_1())
+                            .when_some(reading, |dv, r| dv.child(ui::reading_pill(r)))
                             .when_some(
                                 d.battery.and_then(|b| b.percent.map(|x| (x, b.charging))),
                                 |dv, (x, c)| {

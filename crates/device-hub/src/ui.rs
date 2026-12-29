@@ -233,6 +233,32 @@ fn lift() -> Vec<BoxShadow> {
     }]
 }
 
+/// デバイスの種類を表すアイコン名。
+pub fn device_icon(d: &devhub_core::DeviceInfo) -> &'static str {
+    use devhub_core::{DeviceKind, DriverKind};
+    match d.kind {
+        DeviceKind::Mouse => "mouse",
+        DeviceKind::Keyboard => "keyboard",
+        DeviceKind::Cooler => "fan",
+        DeviceKind::Other if d.driver == DriverKind::Walkplay => "headphones",
+        DeviceKind::Other => "usb",
+    }
+}
+
+/// 代表の測定値 (サイドバー・ホーム)。
+pub fn reading_pill(text: String) -> Div {
+    let p = theme::pal();
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(4.))
+        .text_size(px(theme::T_SMALL))
+        .text_color(p.sub)
+        .child(icon("thermometer", 14., p.fg))
+        .child(text)
+}
+
 pub fn battery_pill(pct: u8, charging: bool) -> Div {
     let p = theme::pal();
     // 4 段階の残量アイコン。充電中は稲妻、20% 以下は橙、10% 以下は赤。
