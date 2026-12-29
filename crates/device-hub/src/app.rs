@@ -663,11 +663,16 @@ impl Shell {
                     .timer(Duration::from_millis(150))
                     .await;
                 let req = crate::resident::take_request();
+                // 窓を出すのは update の外で: 中だと GPUI が借用中で、見える前の 1 枚を描けない。
+                #[cfg(windows)]
+                if req == Some(crate::resident::Request::Show) {
+                    if let Ok(hwnd) = this.read_with(cx, |this, _| this.hwnd) {
+                        crate::resident::show_window(hwnd);
+                    }
+                }
                 let alive = this
                     .update_in(cx, |_this, window, cx| match req {
                         Some(crate::resident::Request::Show) => {
-                            #[cfg(windows)]
-                            crate::resident::show_window(_this.hwnd);
                             window.activate_window();
                             cx.notify();
                         }

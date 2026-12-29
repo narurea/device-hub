@@ -588,6 +588,7 @@ impl WindowsWindow {
                 placement,
                 state: WindowOpenState::Windowed,
             }));
+            this.park_renderer(true); // DEVHUB: opened hidden
         }
 
         Ok(Self(this))

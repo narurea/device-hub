@@ -12,6 +12,7 @@
 | `gpui-pre-windows/src/backdrop.rs` (新規) | ダウンサンプル → 分離ブラー → 屈折・彩度・明るさ・リムライトの合成 |
 | `gpui-pre-windows/src/gpu_timer.rs` (新規) | `DEVHUB_GPUI_GPUTIME=1` のときだけ動く GPU タイムスタンプ計測 |
 | `gpui-pre-windows/src/directx_renderer.rs`, `shaders.hlsl`, `build.rs` | backdrop 用パスとシェーダーの組み込み |
+| `gpui-pre-windows/src/directx_renderer.rs`, `events.rs`, `window.rs` | 窓が隠れている間、窓の大きさに比例するテクスチャを手放す (`park` / `unpark`) |
 
 `Cargo.toml.orig` は crates.io 配布物のもの。行末が原本と違うため、単純な diff は行数が膨らむ。
 差分を取るなら `diff --strip-trailing-cr` を使う。
@@ -23,6 +24,10 @@
 3. 背景 (`/tech` と GPUI の glass) が崩れていないことを実機で見る。
 
 ## 履歴
+
+- 2026-12-29: 窓が隠れたら (`WM_SHOWWINDOW` 0) スワップチェーン・MSAA・ぼかしのテクスチャを 1x1 に縮め、
+  見える直前に戻して描き直す。文字とアイコンのアトラスは残す。`ResizeBuffers` の前にシェーダー入力の束縛も外す。
+  確認は `scripts/check-tray.ps1` (CI の手動実行でも動く)。
 
 - 2026-11-11: `liquid_glass.hlsl` に面ごとの「右辺・下辺のリム」を消す手段を足した。
   GPU の Liquid Glass 経路は面自身の縁 (`Material::edge`) を描かないため、ナビの右辺に出る

@@ -62,6 +62,9 @@ pub(crate) struct DirectXRenderer {
     /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
     /// meaning we lost all the allocated gpu textures and scene resources.
     skip_draws: bool,
+
+    /// DEVHUB: the window is hidden and its size-dependent textures are released (`park`).
+    parked: bool,
 }
 
 /// Direct3D objects
@@ -206,6 +209,7 @@ impl DirectXRenderer {
             height: 1,
             gpu_timer: gpu_timer::GpuTimer::from_env(),
             skip_draws: false,
+            parked: false,
         })
     }
 
@@ -336,7 +340,38 @@ impl DirectXRenderer {
         self.pipelines = pipelines;
         self.direct_composition = direct_composition;
         self.skip_draws = true;
+        // DEVHUB: everything was just recreated at full size; release it again while hidden.
+        if std::mem::take(&mut self.parked) {
+            self.park()?;
+        }
         Ok(())
+    }
+
+    /// DEVHUB: release the textures that scale with the window (swap chain buffers, MSAA
+    /// path target, backdrop blur) while it is hidden. The atlas and pipelines stay, so
+    /// `unpark` only has to allocate and the next frame draws the whole scene again.
+    pub(crate) fn park(&mut self) -> Result<()> {
+        if self.parked {
+            return Ok(());
+        }
+        self.pipelines.backdrops.release_textures();
+        self.resize_buffers(1, 1)?;
+        self.parked = true;
+        // D3D11 destroys released resources lazily.
+        if let Some(devices) = &self.devices {
+            unsafe { devices.device_context.Flush() };
+        }
+        Ok(())
+    }
+
+    /// DEVHUB: undo `park` at the window's current size. Returns whether it was parked.
+    pub(crate) fn unpark(&mut self) -> Result<bool> {
+        if !self.parked {
+            return Ok(false);
+        }
+        self.resize_buffers(self.width, self.height)?;
+        self.parked = false;
+        Ok(true)
     }
 
     pub(crate) fn draw(
@@ -348,6 +383,14 @@ impl DirectXRenderer {
             // skip drawing this frame, we just recovered from a device lost event
             // and so likely do not have the textures anymore that are required for drawing
             return Ok(());
+        }
+        // DEVHUB: nothing to draw into while hidden. `IsWindowVisible` covers a window that
+        // became visible without `WM_SHOWWINDOW`.
+        if self.parked {
+            if !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(self.hwnd) }.as_bool() {
+                return Ok(());
+            }
+            self.unpark()?;
         }
         self.render(scene, background_appearance)?;
         self.present()
@@ -452,6 +495,7 @@ impl DirectXRenderer {
             !self.skip_draws,
             "render_to_image unavailable while recovering from a lost device"
         );
+        self.unpark()?; // DEVHUB
         self.render(scene, background_appearance)?;
 
         let devices = self.devices.as_ref().context("devices missing")?;
@@ -520,10 +564,24 @@ impl DirectXRenderer {
         }
         self.width = width;
         self.height = height;
+        // DEVHUB: hidden: `unpark` allocates at the size recorded above.
+        if self.parked {
+            return Ok(());
+        }
+        self.resize_buffers(width, height)
+    }
 
+    /// DEVHUB: split out of `resize` for `park` / `unpark`.
+    fn resize_buffers(&mut self, width: u32, height: u32) -> Result<()> {
         // Clear the render target before resizing
         let devices = self.devices.as_ref().context("devices missing")?;
         unsafe { devices.device_context.OMSetRenderTargets(None, None) };
+        // DEVHUB: views still bound as shader inputs keep the old textures alive.
+        unsafe {
+            devices.device_context.VSSetShaderResources(0, Some(&[None, None, None, None]));
+            devices.device_context.PSSetShaderResources(0, Some(&[None, None, None, None]));
+        }
+        self.pipelines.backdrops.reset_textures();
         let resources = self.resources.as_mut().context("resources missing")?;
         resources.render_target.take();
         resources.render_target_view.take();
@@ -546,7 +604,6 @@ impl DirectXRenderer {
         }
 
         resources.recreate_resources(devices, width, height)?;
-        self.pipelines.backdrops.reset_textures();
 
         unsafe {
             devices

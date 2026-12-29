@@ -261,6 +261,12 @@ impl BackdropPipeline {
         self.rt_srv = None;
     }
 
+    /// The window is hidden: drop the blur textures too (`ensure_textures` recreates them).
+    pub(crate) fn release_textures(&mut self) {
+        self.rt_srv = None;
+        self.textures = None;
+    }
+
     pub(crate) fn upload(&mut self, device: &ID3D11Device, context: &ID3D11DeviceContext, backdrops: &[Backdrop]) -> Result<()> {
         if backdrops.is_empty() {
             return Ok(());

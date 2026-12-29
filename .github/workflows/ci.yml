@@ -34,6 +34,21 @@ jobs:
         with:
           name: device-hub-windows-x64
           path: dist/
+      # 手動実行のときだけ: 本物の exe を開閉して、隠れている間のメモリと戻した画面を見る。
+      # 前の版 (v0.2.10) も同じ条件で測って比べる。
+      - name: Tray check
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/narurea/device-hub/releases/download/v0.2.10/device-hub.exe -OutFile old.exe
+          ./scripts/check-tray.ps1 -Exe old.exe -Out shots -Name old
+          $global:LASTEXITCODE = 0
+          ./scripts/check-tray.ps1 -Exe target/release/device-hub.exe -Out shots -Name new
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: tray-check
+          path: shots/
 
   # main で版 (crates/device-hub/Cargo.toml) が上がっていたら GitHub Release を公開する。
   # アプリの「更新して再起動」はここから exe を取る。

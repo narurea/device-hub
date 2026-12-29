@@ -1274,10 +1274,34 @@ impl WindowsWindowInner {
         wparam: WPARAM,
     ) -> Option<isize> {
         self.report_visibility();
+        // DEVHUB: a hidden window holds no window-sized textures. They are back, and the
+        // frame drawn, before the window becomes visible.
+        let restored = self.park_renderer(wparam.0 == 0);
         if wparam.0 == 1 {
-            self.draw_window(handle, false);
+            self.draw_window(handle, restored);
         }
         None
+    }
+
+    /// DEVHUB: release (`true`) or bring back the renderer's window-sized textures.
+    /// Returns whether they were brought back, i.e. the window has to be redrawn.
+    pub(crate) fn park_renderer(&self, park: bool) -> bool {
+        // Hidden from inside a draw: keep them, only memory is at stake.
+        let Ok(mut renderer) = self.state.renderer.try_borrow_mut() else {
+            return false;
+        };
+        let result = if park {
+            renderer.park().map(|_| false)
+        } else {
+            renderer.unpark()
+        };
+        result.unwrap_or_else(|e| {
+            log::error!("Failed to resize renderer, invalidating devices: {e}");
+            self.state
+                .invalidate_devices
+                .store(true, std::sync::atomic::Ordering::Release);
+            true
+        })
     }
 
     // The window procedure can run while GPUI is updating this window (e.g.
