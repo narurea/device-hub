@@ -354,14 +354,44 @@ impl DirectXRenderer {
         if self.parked {
             return Ok(());
         }
+        // D3D11 only destroys released resources at a flush after the GPU is done with them,
+        // and a hidden window never flushes again: wait on both sides of the release.
+        self.finish_gpu_work();
         self.pipelines.backdrops.release_textures();
         self.resize_buffers(1, 1)?;
         self.parked = true;
-        // D3D11 destroys released resources lazily.
-        if let Some(devices) = &self.devices {
-            unsafe { devices.device_context.Flush() };
-        }
+        self.finish_gpu_work();
         Ok(())
+    }
+
+    /// DEVHUB: submit everything, wait for it (at most 100 ms) and let D3D11 clean up.
+    fn finish_gpu_work(&self) {
+        let Some(devices) = &self.devices else { return };
+        let context = &devices.device_context;
+        unsafe {
+            let desc = D3D11_QUERY_DESC {
+                Query: D3D11_QUERY_EVENT,
+                MiscFlags: 0,
+            };
+            let mut query: Option<ID3D11Query> = None;
+            let _ = devices.device.CreateQuery(&desc, Some(&mut query));
+            if let Some(query) = &query {
+                context.End(query);
+                context.Flush();
+                let start = std::time::Instant::now();
+                let mut done = windows::core::BOOL(0);
+                while start.elapsed().as_millis() < 100 {
+                    let size = std::mem::size_of_val(&done) as u32;
+                    let data = Some(&mut done as *mut _ as *mut _);
+                    // Unfinished is `S_FALSE`, which is `Ok` with `done` untouched.
+                    if context.GetData(query, data, size, 0).is_err() || done.as_bool() {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+            }
+            context.Flush();
+        }
     }
 
     /// DEVHUB: undo `park` at the window's current size. Returns whether it was parked.
